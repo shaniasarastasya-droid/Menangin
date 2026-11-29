@@ -11,7 +11,23 @@
       </div>
     </div>
 
-    <div class="grid gap-4 p-4 sm:grid-cols-[1fr_auto]">
+    <div class="grid gap-4 p-4 sm:grid-cols-[auto_1fr_auto] sm:items-start">
+      <div class="flex flex-col items-center">
+        <div class="aspect-[3/4] w-20 overflow-hidden border-2 border-ink bg-paper-deep">
+          <img
+            v-if="participant.pasFoto"
+            :src="participant.pasFoto"
+            :alt="`Pas foto ${participant.namaLengkap}`"
+            class="h-full w-full object-cover"
+          >
+          <div v-else class="flex h-full w-full flex-col items-center justify-center p-1 text-center text-[9px] font-black uppercase leading-tight text-muted">
+            <span>Belum Ada</span>
+            <span class="text-merah">Pas Foto</span>
+          </div>
+        </div>
+        <span class="mt-1 text-[9px] font-black uppercase tracking-wider text-muted">3×4</span>
+      </div>
+
       <div class="min-w-0">
         <div class="text-xl font-black leading-tight">{{ participant.namaLengkap }}</div>
         <div class="mt-1 text-sm text-muted">{{ participant.asalSekolah }}</div>

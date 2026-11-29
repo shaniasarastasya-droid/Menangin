@@ -15,6 +15,44 @@
             <button type="button" class="pressable border-2 border-ink bg-kuning px-3 py-1.5 text-xs font-black uppercase" @click="saveProfile">Simpan Profil</button>
           </div>
 
+          <div class="mb-4 flex flex-col gap-3 border-2 border-ink bg-paper-deep p-3.5 sm:flex-row sm:items-center">
+            <div class="aspect-[3/4] w-24 shrink-0 overflow-hidden border-2 border-ink bg-paper">
+              <img
+                v-if="profile.pasFoto"
+                :src="profile.pasFoto"
+                alt="Pas Foto Peserta"
+                class="h-full w-full object-cover"
+              >
+              <div v-else class="flex h-full w-full flex-col items-center justify-center p-2 text-center text-[10px] font-black uppercase leading-tight text-muted">
+                <span>Pas Foto</span>
+                <span class="text-merah">3×4</span>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1 space-y-2">
+              <div class="flex flex-wrap items-center gap-2">
+                <span class="text-xs font-black uppercase tracking-wider text-ink">Pas Foto Pemilik Akun</span>
+                <span
+                  class="border border-ink px-1.5 py-0.5 text-[10px] font-black uppercase"
+                  :class="profile.pasFoto ? 'bg-hijau text-paper' : 'bg-merah text-paper'"
+                >
+                  {{ profile.pasFoto ? '✓ Terunggah' : 'Wajib Diunggah' }}
+                </span>
+              </div>
+              <p class="text-[11px] leading-relaxed text-muted">
+                Semua pendaftar wajib mengunggah pas foto (JPG/PNG/WebP, maks. 5 MB, otomatis dipotong rasio 3×4) sebelum mendaftar cabang lomba.
+              </p>
+              <div class="flex flex-wrap items-center gap-2">
+                <label class="pressable inline-flex cursor-pointer items-center border-2 border-ink bg-kuning px-3 py-1.5 text-[11px] font-black uppercase text-ink hover:bg-kuning/80">
+                  <span>{{ uploadingPhoto ? 'Memproses...' : profile.pasFoto ? 'Ganti Pas Foto' : 'Unggah Pas Foto' }}</span>
+                  <input type="file" accept="image/*" class="sr-only" :disabled="uploadingPhoto" @change="onProfilePhotoSelected">
+                </label>
+                <span v-if="profile.pasFoto && !store.currentParticipant.value?.pasFoto" class="text-[11px] font-bold text-merah">
+                  Klik "Simpan Profil" untuk menyimpan pas foto.
+                </span>
+              </div>
+            </div>
+          </div>
+
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="block sm:col-span-2">
               <span class="mb-1 block text-[11px] font-black uppercase tracking-wider text-muted">Nama Lengkap</span>
@@ -56,8 +94,20 @@
             <p class="text-[10px] font-black uppercase tracking-[0.25em] text-biru">Pendaftaran Lomba</p>
             <h2 class="poster-title text-3xl">Lombaku</h2>
           </div>
-          <button type="button" class="pressable ink-shadow-sm border-[3px] border-ink bg-merah px-4 py-2 text-xs font-black uppercase text-paper" @click="regOpen = true">
+          <button type="button" class="pressable ink-shadow-sm border-[3px] border-ink bg-merah px-4 py-2 text-xs font-black uppercase text-paper" @click="openRegisterModal">
             + Daftar Cabang
+          </button>
+        </div>
+
+        <div
+          v-if="!store.currentParticipant.value?.pasFoto"
+          class="mb-4 flex flex-wrap items-center justify-between gap-3 border-2 border-merah bg-merah/10 px-3.5 py-2.5 text-xs"
+        >
+          <p class="font-semibold text-merah">
+            <strong>Pas foto belum tersimpan.</strong> Unggah &amp; simpan pas foto di bagian <strong>Profilku</strong> terlebih dahulu sebelum mendaftar cabang lomba.
+          </p>
+          <button type="button" class="border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase text-ink" @click="scrollToProfil">
+            Ke Profilku ↑
           </button>
         </div>
 
@@ -413,11 +463,13 @@
 import { computed, onMounted, reactive, ref, watch } from 'vue'
 import type { Registration } from '#shared/types/festival'
 import type { CertificateParams } from '~/utils/certificate'
+import { readAndCompressPasFoto } from '~/utils/photo'
 
 definePageMeta({ layout: 'dashboard' })
 
 const store = useFestivalStore()
 const regOpen = ref(false)
+const uploadingPhoto = ref(false)
 const paymentOpen = ref(false)
 const paymentTarget = ref<{ registration: Registration; competition: ReturnType<typeof store.getCompetition> } | null>(null)
 const proofOpen = ref(false)
@@ -431,6 +483,7 @@ const profile = reactive({
   email: '',
   jenisKelamin: 'Putri' as 'Putra' | 'Putri',
   kategori: 'Siswa' as 'Siswa' | 'Mahasiswa' | 'Umum',
+  pasFoto: '',
 })
 
 function syncProfile() {
@@ -442,6 +495,7 @@ function syncProfile() {
   profile.email = current.email || store.session.value.email || ''
   profile.jenisKelamin = current.jenisKelamin
   profile.kategori = current.kategori
+  profile.pasFoto = current.pasFoto || ''
 }
 
 watch(() => store.currentParticipant.value?.id, syncProfile, { immediate: true })
@@ -543,9 +597,47 @@ const participantCertificates = computed<CertificateParams[]>(() => {
   })
 })
 
+async function onProfilePhotoSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  uploadingPhoto.value = true
+  try {
+    const result = await readAndCompressPasFoto(file)
+    if (!result.ok) {
+      store.toast(result.message, 'error')
+      return
+    }
+    profile.pasFoto = result.dataUrl
+    store.toast('Pas foto berhasil dimuat. Klik "Simpan Profil" untuk menyimpan.', 'info')
+  } finally {
+    uploadingPhoto.value = false
+  }
+}
+
+function scrollToProfil() {
+  if (import.meta.client) {
+    document.getElementById('profil')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+  }
+}
+
+function openRegisterModal() {
+  if (!store.currentParticipant.value?.pasFoto) {
+    store.toast('Unggah dan simpan pas foto di Profilku terlebih dahulu sebelum mendaftar lomba.', 'error')
+    scrollToProfil()
+    return
+  }
+  regOpen.value = true
+}
+
 async function saveProfile() {
   if (!profile.namaLengkap.trim() || !profile.asalSekolah.trim() || !profile.noWhatsapp.trim()) {
     store.toast('Lengkapi semua field data diri.', 'error')
+    return
+  }
+  if (!profile.pasFoto) {
+    store.toast('Pas foto pemilik akun wajib diunggah pada Profilku.', 'error')
     return
   }
   await store.updateProfile({ ...profile })

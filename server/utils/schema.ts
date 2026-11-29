@@ -53,6 +53,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     asal_sekolah VARCHAR(160) NOT NULL,
     no_whatsapp VARCHAR(40) NOT NULL,
     email VARCHAR(160) NOT NULL DEFAULT '',
+    pas_foto MEDIUMTEXT NULL,
     jenis_kelamin VARCHAR(16) NOT NULL,
     kategori VARCHAR(24) NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -92,6 +93,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     asal_sekolah VARCHAR(160) NOT NULL,
     no_whatsapp VARCHAR(40) NOT NULL,
     posisi VARCHAR(80) NOT NULL,
+    pas_foto MEDIUMTEXT NULL,
     sort_order INT NOT NULL DEFAULT 0,
     INDEX idx_team_members_reg (registration_id),
     CONSTRAINT fk_team_members_reg FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE
@@ -156,8 +158,11 @@ export async function ensureSchema(pool: Pool): Promise<void> {
     await pool.query(statement)
   }
   await pool.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS email VARCHAR(160) NOT NULL DEFAULT ''`)
+  await pool.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS pas_foto MEDIUMTEXT NULL`)
+  await pool.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS pas_foto MEDIUMTEXT NULL`)
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(160) NOT NULL DEFAULT ''`)
   await pool.query(`ALTER TABLE winners ADD COLUMN IF NOT EXISTS prize_amount INT NOT NULL DEFAULT 0`)
+  await pool.query(`UPDATE branches SET description = 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.' WHERE id = 'b-cerdas-cermat' AND description LIKE '%anggota tim%'`)
   await pool.query(`UPDATE users SET display_name = 'Ayu Kartika Putri' WHERE id = 'u-peserta' AND display_name = ''`)
   await pool.query(`UPDATE users SET display_name = 'Komite Menangin!' WHERE id = 'u-panitia' AND display_name = ''`)
   await pool.query(`UPDATE participants p INNER JOIN users u ON u.participant_id = p.id SET p.email = u.email WHERE p.email = ''`)
@@ -307,9 +312,9 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
   ] = await Promise.all([
     pool.query<RowDataPacket[]>('SELECT id, name, category, date, start_time, end_time, description, accent FROM branches ORDER BY sort_order ASC, date ASC'),
     pool.query<RowDataPacket[]>('SELECT id, branch_id, name, category, division, fee, max_quota FROM competitions ORDER BY sort_order ASC, id ASC'),
-    pool.query<RowDataPacket[]>(`SELECT p.id, p.nama_lengkap, p.asal_sekolah, p.no_whatsapp, COALESCE(NULLIF(p.email, ''), u.email, '') AS email, p.jenis_kelamin, p.kategori FROM participants p LEFT JOIN users u ON u.participant_id = p.id ORDER BY p.id ASC`),
+    pool.query<RowDataPacket[]>(`SELECT p.id, p.nama_lengkap, p.asal_sekolah, p.no_whatsapp, COALESCE(NULLIF(p.email, ''), u.email, '') AS email, p.pas_foto, p.jenis_kelamin, p.kategori FROM participants p LEFT JOIN users u ON u.participant_id = p.id ORDER BY p.id ASC`),
     pool.query<RowDataPacket[]>('SELECT id, participant_id, competition_id, type, team_name, payment_status, registered_at, review_note, winner_rank FROM registrations ORDER BY created_seq ASC'),
-    pool.query<RowDataPacket[]>('SELECT id, registration_id, nama_lengkap, asal_sekolah, no_whatsapp, posisi FROM team_members ORDER BY sort_order ASC, id ASC'),
+    pool.query<RowDataPacket[]>('SELECT id, registration_id, nama_lengkap, asal_sekolah, no_whatsapp, posisi, pas_foto FROM team_members ORDER BY sort_order ASC, id ASC'),
     pool.query<RowDataPacket[]>('SELECT id, registration_id, kind, name, data_url, captured_at, source, size_bytes FROM documents ORDER BY created_seq ASC'),
     pool.query<RowDataPacket[]>('SELECT competition_id, winner_rank, registration_id, prize_amount FROM winners ORDER BY competition_id ASC, winner_rank ASC'),
     pool.query<RowDataPacket[]>('SELECT id, participant_id, type, title, body, competition_id, created_at, is_read FROM notifications ORDER BY created_seq ASC'),
@@ -327,6 +332,7 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
       asalSekolah: String(row.asal_sekolah),
       noWhatsapp: String(row.no_whatsapp),
       posisi: String(row.posisi),
+      pasFoto: row.pas_foto ? String(row.pas_foto) : '',
     })
     membersByReg.set(regId, list)
   }
@@ -379,6 +385,7 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
     asalSekolah: String(row.asal_sekolah),
     noWhatsapp: String(row.no_whatsapp),
     email: String(row.email || ''),
+    pasFoto: row.pas_foto ? String(row.pas_foto) : '',
     jenisKelamin: String(row.jenis_kelamin) as 'Putra' | 'Putri',
     kategori: String(row.kategori) as 'Siswa' | 'Mahasiswa' | 'Umum',
   }))

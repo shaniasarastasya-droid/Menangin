@@ -48,7 +48,7 @@ export const BRANCH_DATA: FestivalBranch[] = [
   { id: 'b-basket-putra', name: 'Basket Putra', category: 'Olahraga Tim', date: '2026-12-12', startTime: '13.00', endTime: '17.00', description: 'Turnamen setengah lapangan dengan rotasi lengkap.', accent: 'red' },
   { id: 'b-mini-soccer-putra', name: 'Mini Soccer Putra', category: 'Olahraga Tim', date: '2026-12-13', startTime: '15.00', endTime: '18.00', description: 'Lapangan sintetis, tikar dua belas menit per babak.', accent: 'green' },
   { id: 'b-olimpiade', name: 'Olimpiade Sains & Logika', category: 'Akademik', date: '2026-12-14', startTime: '09.00', endTime: '12.00', description: 'Fisika, biologi, matematika, dan teka-teki logika.', accent: 'blue' },
-  { id: 'b-cerdas-cermat', name: 'Cerdas Cermat', category: 'Akademik', date: '2026-12-15', startTime: '13.00', endTime: '16.00', description: 'Tiga anggota tim, satu buzzer, banyak pertanyaan.', accent: 'yellow' },
+  { id: 'b-cerdas-cermat', name: 'Cerdas Cermat', category: 'Akademik', date: '2026-12-15', startTime: '13.00', endTime: '16.00', description: 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.', accent: 'yellow' },
   { id: 'b-karya-tulis', name: 'Karya Tulis Pelajar', category: 'Akademik', date: '2026-12-16', startTime: '09.00', endTime: '11.00', description: 'Esai ilmiah maksimal 2.000 kata, dikirim sebelum technical meeting.', accent: 'red' },
 ]
 

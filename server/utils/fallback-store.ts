@@ -54,6 +54,10 @@ export function readFallbackDb(): FallbackDbData {
         if (!parsed.settings || typeof parsed.settings.certificateClaimEnabled !== 'boolean') {
           parsed.settings = { certificateClaimEnabled: false }
         }
+        const ccBranch = parsed.branches.find(b => b.id === 'b-cerdas-cermat')
+        if (ccBranch && ccBranch.description.toLowerCase().includes('anggota tim')) {
+          ccBranch.description = 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.'
+        }
         memoryStore = parsed
         lastMtimeMs = mtimeMs
         return memoryStore

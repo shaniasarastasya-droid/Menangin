@@ -17,11 +17,15 @@ export default defineEventHandler(async (event) => {
   const asalSekolah = String(body?.asalSekolah || '').trim()
   const noWhatsapp = String(body?.noWhatsapp || '').trim()
   const email = body?.email !== undefined ? String(body.email).trim().toLowerCase() : undefined
+  const pasFoto = body?.pasFoto !== undefined ? String(body.pasFoto).trim() : undefined
   const jenisKelamin = body?.jenisKelamin === 'Putra' ? 'Putra' : 'Putri'
   const kategori = body?.kategori === 'Mahasiswa' || body?.kategori === 'Umum' ? body.kategori : 'Siswa'
 
   if (!namaLengkap || !asalSekolah || !noWhatsapp) {
     return { ok: false, message: 'Lengkapi semua field data diri.' }
+  }
+  if (!pasFoto) {
+    return { ok: false, message: 'Pas foto peserta wajib diunggah di profil sebelum menyimpan.' }
   }
 
   const updated: ParticipantProfile = {
@@ -30,6 +34,7 @@ export default defineEventHandler(async (event) => {
     asalSekolah,
     noWhatsapp,
     ...(email !== undefined ? { email } : {}),
+    pasFoto,
     jenisKelamin,
     kategori,
   }
@@ -40,16 +45,16 @@ export default defineEventHandler(async (event) => {
     if (email !== undefined) {
       await pool.execute(
         `UPDATE participants
-         SET nama_lengkap = ?, asal_sekolah = ?, no_whatsapp = ?, email = ?, jenis_kelamin = ?, kategori = ?
+         SET nama_lengkap = ?, asal_sekolah = ?, no_whatsapp = ?, email = ?, pas_foto = ?, jenis_kelamin = ?, kategori = ?
          WHERE id = ?`,
-        [namaLengkap, asalSekolah, noWhatsapp, email, jenisKelamin, kategori, id],
+        [namaLengkap, asalSekolah, noWhatsapp, email, pasFoto, jenisKelamin, kategori, id],
       )
     } else {
       await pool.execute(
         `UPDATE participants
-         SET nama_lengkap = ?, asal_sekolah = ?, no_whatsapp = ?, jenis_kelamin = ?, kategori = ?
+         SET nama_lengkap = ?, asal_sekolah = ?, no_whatsapp = ?, pas_foto = ?, jenis_kelamin = ?, kategori = ?
          WHERE id = ?`,
-        [namaLengkap, asalSekolah, noWhatsapp, jenisKelamin, kategori, id],
+        [namaLengkap, asalSekolah, noWhatsapp, pasFoto, jenisKelamin, kategori, id],
       )
     }
     await pool.execute(`UPDATE users SET display_name = ? WHERE participant_id = ?`, [namaLengkap, id])
@@ -63,5 +68,5 @@ export default defineEventHandler(async (event) => {
     writeFallbackDb(fb)
   }
 
-  return { ok: true, message: 'Data diri berhasil disimpan.', participant: updated }
+  return { ok: true, message: 'Data diri & pas foto berhasil disimpan.', participant: updated }
 })

@@ -47,6 +47,7 @@ export interface ParticipantProfile {
   email?: string
   jenisKelamin: 'Putra' | 'Putri'
   kategori: 'Siswa' | 'Mahasiswa' | 'Umum'
+  pasFoto?: string
 }
 
 export type DeliveryStatus = 'sent' | 'ready' | 'missing' | 'failed'
@@ -76,6 +77,7 @@ export interface TeamMember {
   asalSekolah: string
   noWhatsapp: string
   posisi: string
+  pasFoto?: string
 }
 
 export interface DocumentProof {

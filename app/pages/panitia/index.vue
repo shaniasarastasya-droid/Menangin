@@ -49,30 +49,88 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="row in filteredRegistrations" :key="row.id" class="border-t border-ink/15 align-top">
-                <td class="px-3 py-3">
-                  <div class="font-bold">{{ row.participant?.namaLengkap ?? 'Peserta' }}</div>
-                  <div class="text-xs text-muted">{{ row.type === 'team' ? `Tim: ${row.teamName}` : row.participant?.asalSekolah }}</div>
-                </td>
-                <td class="px-3 py-3">
-                  <div class="font-semibold">{{ row.competition?.name }}</div>
-                  <div class="text-xs text-muted">{{ row.branch?.date ? formatDate(row.branch.date) : '' }} · {{ row.branch?.startTime }}–{{ row.branch?.endTime }}</div>
-                </td>
-                <td class="px-3 py-3 text-xs font-bold tabular-nums">{{ row.filled }}/{{ row.competition?.maxQuota ?? MAX_QUOTA }}</td>
-                <td class="px-3 py-3">
-                  <span class="inline-block px-2 py-1 text-[11px] font-black uppercase" :class="paymentTone(row.paymentStatus)">{{ row.paymentStatus }}</span>
-                </td>
-                <td class="px-3 py-3">
-                  <div class="flex flex-wrap gap-1.5">
-                    <button type="button" class="border-2 border-ink bg-paper px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/20" @click="reviewTarget = row.raw">
-                      {{ row.proof ? 'Review' : 'Detail' }}
-                    </button>
-                    <button type="button" class="border-2 border-merah/60 bg-paper px-2 py-1 text-[11px] font-bold uppercase text-merah hover:bg-merah hover:text-paper" @click="deleteRegistration(row.id, row.participant?.namaLengkap ?? 'Peserta')">
-                      Hapus
-                    </button>
-                  </div>
-                </td>
-              </tr>
+              <template v-for="row in filteredRegistrations" :key="row.id">
+                <tr class="border-t border-ink/15 align-top">
+                  <td class="px-3 py-3">
+                    <div class="flex items-start gap-2.5">
+                      <div class="aspect-[3/4] w-9 shrink-0 overflow-hidden border border-ink bg-paper-deep">
+                        <img
+                          v-if="row.participant?.pasFoto"
+                          :src="row.participant.pasFoto"
+                          :alt="`Pas foto ${row.participant.namaLengkap}`"
+                          class="h-full w-full object-cover"
+                        >
+                        <div v-else class="flex h-full w-full items-center justify-center text-[8px] font-black text-muted">3×4</div>
+                      </div>
+                      <div class="min-w-0">
+                        <div class="font-bold">{{ row.participant?.namaLengkap ?? 'Peserta' }}</div>
+                        <div class="text-xs text-muted">{{ row.type === 'team' ? `Tim: ${row.teamName} (${row.members.length} pemain)` : row.participant?.asalSekolah }}</div>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="font-semibold">{{ row.competition?.name }}</div>
+                    <div class="text-xs text-muted">{{ row.branch?.date ? formatDate(row.branch.date) : '' }} · {{ row.branch?.startTime }}–{{ row.branch?.endTime }}</div>
+                  </td>
+                  <td class="px-3 py-3 text-xs font-bold tabular-nums">{{ row.filled }}/{{ row.competition?.maxQuota ?? MAX_QUOTA }}</td>
+                  <td class="px-3 py-3">
+                    <span class="inline-block px-2 py-1 text-[11px] font-black uppercase" :class="paymentTone(row.paymentStatus)">{{ row.paymentStatus }}</span>
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="flex flex-wrap gap-1.5">
+                      <button
+                        v-if="row.type === 'team'"
+                        type="button"
+                        class="border-2 border-ink px-2 py-1 text-[11px] font-black uppercase"
+                        :class="expandedRegIds[row.id] ? 'bg-ink text-kuning' : 'bg-kuning text-ink hover:bg-kuning/80'"
+                        @click="toggleRegRoster(row.id)"
+                      >
+                        {{ expandedRegIds[row.id] ? 'Tutup Pemain' : `Pemain (${row.members.length})` }}
+                      </button>
+                      <button type="button" class="border-2 border-ink bg-paper px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/20" @click="reviewTarget = row.raw">
+                        {{ row.proof ? 'Review' : 'Detail' }}
+                      </button>
+                      <button type="button" class="border-2 border-merah/60 bg-paper px-2 py-1 text-[11px] font-bold uppercase text-merah hover:bg-merah hover:text-paper" @click="deleteRegistration(row.id, row.participant?.namaLengkap ?? 'Peserta')">
+                        Hapus
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+                <tr v-if="row.type === 'team' && expandedRegIds[row.id]" class="border-t border-dashed border-ink/25 bg-paper-deep/80">
+                  <td colspan="5" class="p-3.5">
+                    <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-[11px] font-black uppercase tracking-wider text-biru">
+                        Data Diri Keseluruhan Pemain — Tim {{ row.teamName }} ({{ row.members.length }} Pemain)
+                      </span>
+                      <button type="button" class="text-[11px] font-bold uppercase text-muted underline hover:text-ink" @click="toggleRegRoster(row.id)">
+                        Tutup
+                      </button>
+                    </div>
+                    <div v-if="row.members.length === 0" class="text-xs text-muted">Belum ada data anggota tim.</div>
+                    <div v-else class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      <div
+                        v-for="(member, mIdx) in row.members"
+                        :key="member.id || mIdx"
+                        class="flex gap-2.5 border-2 border-ink bg-paper p-2.5 text-xs"
+                      >
+                        <div class="aspect-[3/4] w-14 shrink-0 overflow-hidden border border-ink bg-paper-deep">
+                          <img v-if="member.pasFoto" :src="member.pasFoto" :alt="`Pas foto ${member.namaLengkap}`" class="h-full w-full object-cover">
+                          <div v-else class="flex h-full w-full items-center justify-center p-1 text-center text-[8px] font-black uppercase text-muted">Tanpa Foto</div>
+                        </div>
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                          <div class="flex flex-wrap items-center gap-1">
+                            <span class="bg-ink px-1 py-0.5 text-[9px] font-black text-kuning">#{{ mIdx + 1 }}</span>
+                            <span v-if="member.posisi" class="border border-ink/30 bg-kuning/30 px-1 py-0.5 text-[9px] font-black uppercase">{{ member.posisi }}</span>
+                          </div>
+                          <div class="truncate font-black text-ink">{{ member.namaLengkap }}</div>
+                          <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
+                          <div class="truncate text-[11px] font-semibold text-ink">WA: {{ member.noWhatsapp || '-' }}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </template>
               <tr v-if="filteredRegistrations.length === 0">
                 <td colspan="5" class="px-3 py-8 text-center text-sm text-muted">Tidak ada pendaftaran untuk filter ini.</td>
               </tr>
@@ -535,50 +593,101 @@
               </tr>
             </thead>
             <tbody>
-              <tr
-                v-for="(row, index) in filteredRecapRows"
-                :key="row.registrationId"
-                class="border-t border-ink/15 align-top"
-                :class="row.rank ? 'bg-kuning/15' : ''"
-              >
-                <td class="px-3 py-2.5 font-bold tabular-nums text-muted">{{ index + 1 }}</td>
-                <td class="px-3 py-2.5">
-                  <div class="font-bold">{{ row.competitionName }}</div>
-                  <div class="text-[11px] text-muted">{{ row.category }} · {{ row.division }}</div>
-                </td>
-                <td class="px-3 py-2.5">
-                  <div class="font-bold text-ink">{{ row.participantName }}</div>
-                  <div class="text-[11px] text-muted">
-                    {{ row.teamName ? `Tim: ${row.teamName} · ` : '' }}{{ row.school }}
-                  </div>
-                </td>
-                <td class="px-3 py-2.5 text-[11px]">
-                  <div class="font-semibold">{{ row.noWhatsapp || '-' }}</div>
-                  <div class="truncate text-muted">{{ row.email || '-' }}</div>
-                </td>
-                <td class="px-3 py-2.5">
-                  <span class="inline-block px-2 py-0.5 text-[10px] font-black uppercase" :class="paymentTone(row.paymentStatus)">
-                    {{ row.paymentStatus }}
-                  </span>
-                </td>
-                <td class="px-3 py-2.5">
-                  <span
-                    v-if="row.rank"
-                    class="inline-block border border-ink px-2 py-0.5 text-[10px] font-black uppercase"
-                    :class="row.rank === 1 ? 'bg-kuning text-ink' : row.rank === 2 ? 'bg-biru text-paper' : 'bg-merah text-paper'"
-                  >
-                    🏆 Juara {{ row.rank }}
-                  </span>
-                  <span v-else class="inline-block border border-ink/25 bg-paper-deep px-2 py-0.5 text-[10px] font-bold uppercase text-muted">
-                    Peserta
-                  </span>
-                </td>
-                <td class="px-3 py-2.5 font-bold tabular-nums">
-                  <span v-if="row.rank && row.prizeAmount > 0" class="text-hijau">{{ rupiah(row.prizeAmount) }}</span>
-                  <span v-else-if="row.rank" class="text-xs text-muted">Trophy & Sertifikat</span>
-                  <span v-else class="text-muted">—</span>
-                </td>
-              </tr>
+              <template v-for="(row, index) in filteredRecapRows" :key="row.registrationId">
+                <tr
+                  class="border-t border-ink/15 align-top"
+                  :class="row.rank ? 'bg-kuning/15' : ''"
+                >
+                  <td class="px-3 py-2.5 font-bold tabular-nums text-muted">{{ index + 1 }}</td>
+                  <td class="px-3 py-2.5">
+                    <div class="font-bold">{{ row.competitionName }}</div>
+                    <div class="text-[11px] text-muted">{{ row.category }} · {{ row.division }}</div>
+                  </td>
+                  <td class="px-3 py-2.5">
+                    <div class="flex items-start gap-2">
+                      <div class="aspect-[3/4] w-8 shrink-0 overflow-hidden border border-ink bg-paper-deep">
+                        <img v-if="row.pasFoto" :src="row.pasFoto" :alt="`Pas foto ${row.participantName}`" class="h-full w-full object-cover">
+                        <div v-else class="flex h-full w-full items-center justify-center text-[7px] font-black text-muted">3×4</div>
+                      </div>
+                      <div class="min-w-0">
+                        <div class="font-bold text-ink">{{ row.participantName }}</div>
+                        <div class="text-[11px] text-muted">
+                          {{ row.teamName ? `Tim: ${row.teamName} · ` : '' }}{{ row.school }}
+                        </div>
+                        <button
+                          v-if="row.type === 'team'"
+                          type="button"
+                          class="mt-1 inline-block border border-ink px-1.5 py-0.5 text-[10px] font-black uppercase"
+                          :class="expandedRecapIds[row.registrationId] ? 'bg-ink text-kuning' : 'bg-kuning/60 text-ink hover:bg-kuning'"
+                          @click="toggleRecapRoster(row.registrationId)"
+                        >
+                          {{ expandedRecapIds[row.registrationId] ? 'Tutup Pemain' : `Lihat ${row.members.length} Pemain` }}
+                        </button>
+                      </div>
+                    </div>
+                  </td>
+                  <td class="px-3 py-2.5 text-[11px]">
+                    <div class="font-semibold">{{ row.noWhatsapp || '-' }}</div>
+                    <div class="truncate text-muted">{{ row.email || '-' }}</div>
+                  </td>
+                  <td class="px-3 py-2.5">
+                    <span class="inline-block px-2 py-0.5 text-[10px] font-black uppercase" :class="paymentTone(row.paymentStatus)">
+                      {{ row.paymentStatus }}
+                    </span>
+                  </td>
+                  <td class="px-3 py-2.5">
+                    <span
+                      v-if="row.rank"
+                      class="inline-block border border-ink px-2 py-0.5 text-[10px] font-black uppercase"
+                      :class="row.rank === 1 ? 'bg-kuning text-ink' : row.rank === 2 ? 'bg-biru text-paper' : 'bg-merah text-paper'"
+                    >
+                      🏆 Juara {{ row.rank }}
+                    </span>
+                    <span v-else class="inline-block border border-ink/25 bg-paper-deep px-2 py-0.5 text-[10px] font-bold uppercase text-muted">
+                      Peserta
+                    </span>
+                  </td>
+                  <td class="px-3 py-2.5 font-bold tabular-nums">
+                    <span v-if="row.rank && row.prizeAmount > 0" class="text-hijau">{{ rupiah(row.prizeAmount) }}</span>
+                    <span v-else-if="row.rank" class="text-xs text-muted">Trophy & Sertifikat</span>
+                    <span v-else class="text-muted">—</span>
+                  </td>
+                </tr>
+                <tr v-if="row.type === 'team' && expandedRecapIds[row.registrationId]" class="border-t border-dashed border-ink/25 bg-paper-deep/80">
+                  <td colspan="7" class="p-3.5">
+                    <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-[11px] font-black uppercase tracking-wider text-biru">
+                        Data Diri Keseluruhan Pemain — Tim {{ row.teamName }} ({{ row.members.length }} Pemain)
+                      </span>
+                      <button type="button" class="text-[11px] font-bold uppercase text-muted underline hover:text-ink" @click="toggleRecapRoster(row.registrationId)">
+                        Tutup
+                      </button>
+                    </div>
+                    <div v-if="row.members.length === 0" class="text-xs text-muted">Belum ada data anggota tim.</div>
+                    <div v-else class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      <div
+                        v-for="(member, mIdx) in row.members"
+                        :key="member.id || mIdx"
+                        class="flex gap-2.5 border-2 border-ink bg-paper p-2.5 text-xs"
+                      >
+                        <div class="aspect-[3/4] w-14 shrink-0 overflow-hidden border border-ink bg-paper-deep">
+                          <img v-if="member.pasFoto" :src="member.pasFoto" :alt="`Pas foto ${member.namaLengkap}`" class="h-full w-full object-cover">
+                          <div v-else class="flex h-full w-full items-center justify-center p-1 text-center text-[8px] font-black uppercase text-muted">Tanpa Foto</div>
+                        </div>
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                          <div class="flex flex-wrap items-center gap-1">
+                            <span class="bg-ink px-1 py-0.5 text-[9px] font-black text-kuning">#{{ mIdx + 1 }}</span>
+                            <span v-if="member.posisi" class="border border-ink/30 bg-kuning/30 px-1 py-0.5 text-[9px] font-black uppercase">{{ member.posisi }}</span>
+                          </div>
+                          <div class="truncate font-black text-ink">{{ member.namaLengkap }}</div>
+                          <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
+                          <div class="truncate text-[11px] font-semibold text-ink">WA: {{ member.noWhatsapp || '-' }}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+              </template>
               <tr v-if="filteredRecapRows.length === 0">
                 <td colspan="7" class="px-3 py-8 text-center text-sm text-muted">Tidak ada data rekap untuk filter ini.</td>
               </tr>
@@ -704,6 +813,16 @@ definePageMeta({ layout: 'dashboard' })
 
 const store = useFestivalStore()
 const reviewTarget = ref<Registration | null>(null)
+const expandedRegIds = reactive<Record<string, boolean>>({})
+const expandedRecapIds = reactive<Record<string, boolean>>({})
+
+function toggleRegRoster(id: string) {
+  expandedRegIds[id] = !expandedRegIds[id]
+}
+
+function toggleRecapRoster(id: string) {
+  expandedRecapIds[id] = !expandedRecapIds[id]
+}
 
 const filters = reactive({ category: 'Semua' as 'Semua' | Category, branchId: 'all', type: 'Semua' as 'Semua' | 'Putra' | 'Putri' | 'Tim' })
 
@@ -1095,6 +1214,9 @@ const allRecapRows = computed(() => {
         competitionName: comp?.name ?? reg.competitionId,
         category: comp?.category ?? '',
         division: comp?.division ?? '',
+        type: reg.type,
+        members: reg.members ?? [],
+        pasFoto: participant?.pasFoto ?? '',
         participantName: participant?.namaLengkap ?? 'Peserta',
         teamName: reg.type === 'team' ? reg.teamName : '',
         school: participant?.asalSekolah ?? '',
@@ -1131,7 +1253,7 @@ const filteredRecapRows = computed(() => {
 function exportRecapCsv() {
   if (!import.meta.client) return
   const esc = (val: string | number) => `"${String(val).replace(/"/g, '""')}"`
-  const header = ['No', 'Cabang Lomba', 'Kategori', 'Divisi', 'Nama Peserta', 'Nama Tim', 'Asal Sekolah/Instansi', 'No. WhatsApp', 'Email', 'Status Pembayaran', 'Capaian', 'Hadiah (Rp)']
+  const header = ['No', 'Cabang Lomba', 'Kategori', 'Divisi', 'Nama Peserta', 'Nama Tim', 'Daftar Pemain Tim', 'Asal Sekolah/Instansi', 'No. WhatsApp', 'Email', 'Status Pembayaran', 'Capaian', 'Hadiah (Rp)']
   const lines = [
     header.map(esc).join(','),
     ...filteredRecapRows.value.map((row, idx) => [
@@ -1141,6 +1263,9 @@ function exportRecapCsv() {
       row.division,
       row.participantName,
       row.teamName || '-',
+      row.members.length > 0
+        ? row.members.map(m => `${m.namaLengkap} (${m.posisi || 'Pemain'} - ${m.asalSekolah || '-'} - ${m.noWhatsapp || '-'})`).join('; ')
+        : '-',
       row.school,
       row.noWhatsapp,
       row.email,

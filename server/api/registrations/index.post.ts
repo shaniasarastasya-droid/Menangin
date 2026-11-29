@@ -24,13 +24,32 @@ export default defineEventHandler(async (event) => {
   if (!participantId || !competitionId) {
     return { ok: false, message: 'Data peserta atau cabang lomba tidak lengkap.' }
   }
-  if (type === 'team' && (!teamName || members.length < 5)) {
-    return { ok: false, message: 'Tim harus memiliki nama dan minimal 5 anggota.' }
+  if (type === 'team') {
+    if (!teamName || members.length < 5) {
+      return { ok: false, message: 'Tim harus memiliki nama dan minimal 5 anggota.' }
+    }
+    for (const [idx, member] of members.entries()) {
+      if (!String(member.namaLengkap || '').trim() || !String(member.asalSekolah || '').trim() || !String(member.noWhatsapp || '').trim() || !String(member.posisi || '').trim()) {
+        return { ok: false, message: `Lengkapi data diri Anggota ${idx + 1} (nama, posisi, asal sekolah, dan no. WhatsApp).` }
+      }
+      if (!String(member.pasFoto || '').trim()) {
+        return { ok: false, message: `Wajib mengunggah pas foto untuk Anggota ${idx + 1} (${String(member.namaLengkap).trim()}).` }
+      }
+    }
   }
 
   try {
     await ensureDatabaseReady()
     return await withTransaction(async (conn) => {
+      const [participantRows] = await conn.execute<RowDataPacket[]>(
+        'SELECT id, pas_foto FROM participants WHERE id = ? LIMIT 1',
+        [participantId],
+      )
+      if (participantRows.length === 0) return { ok: false, message: 'Profil peserta tidak ditemukan.' }
+      if (!String(participantRows[0]?.pas_foto || '').trim()) {
+        return { ok: false, message: 'Wajib mengunggah Pas Foto di bagian Profilku terlebih dahulu sebelum mendaftar lomba.' }
+      }
+
       const [compRows] = await conn.execute<RowDataPacket[]>(
         'SELECT id, name, max_quota FROM competitions WHERE id = ? LIMIT 1',
         [competitionId],
@@ -70,11 +89,12 @@ export default defineEventHandler(async (event) => {
             asalSekolah: String(member.asalSekolah || '').trim(),
             noWhatsapp: String(member.noWhatsapp || '').trim(),
             posisi: String(member.posisi || '').trim(),
+            pasFoto: String(member.pasFoto || '').trim(),
           }
           await conn.execute(
-            `INSERT INTO team_members (id, registration_id, nama_lengkap, asal_sekolah, no_whatsapp, posisi, sort_order)
-             VALUES (?, ?, ?, ?, ?, ?, ?)`,
-            [clean.id, regId, clean.namaLengkap, clean.asalSekolah, clean.noWhatsapp, clean.posisi, idx + 1],
+            `INSERT INTO team_members (id, registration_id, nama_lengkap, asal_sekolah, no_whatsapp, posisi, pas_foto, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [clean.id, regId, clean.namaLengkap, clean.asalSekolah, clean.noWhatsapp, clean.posisi, clean.pasFoto || null, idx + 1],
           )
           savedMembers.push(clean)
         }
@@ -95,11 +115,17 @@ export default defineEventHandler(async (event) => {
         winnerRank: null,
       }
 
-      return { ok: true, message: `Pendaftaran ${String(comp.name)} berhasil. Unggah bukti transfer sekarang!`, registrationId: regId, registration }
+      return { ok: true, message: `Pendaftaran ${String(comp.name)} berhasil. Lanjutkan pembayaran sekarang!`, registrationId: regId, registration }
     })
   } catch (error) {
     if (!isDbConnectionError(error)) throw error
     const fb = readFallbackDb()
+    const participant = fb.participants.find(p => p.id === participantId)
+    if (!participant) return { ok: false, message: 'Profil peserta tidak ditemukan.' }
+    if (!String(participant.pasFoto || '').trim()) {
+      return { ok: false, message: 'Wajib mengunggah Pas Foto di bagian Profilku terlebih dahulu sebelum mendaftar lomba.' }
+    }
+
     const comp = fb.competitions.find(c => c.id === competitionId)
     if (!comp) return { ok: false, message: 'Cabang lomba tidak ditemukan.' }
     if (fb.registrations.some(r => r.participantId === participantId && r.competitionId === competitionId)) {
@@ -122,6 +148,7 @@ export default defineEventHandler(async (event) => {
             asalSekolah: String(m.asalSekolah || '').trim(),
             noWhatsapp: String(m.noWhatsapp || '').trim(),
             posisi: String(m.posisi || '').trim(),
+            pasFoto: String(m.pasFoto || '').trim(),
           }))
         : [],
       paymentStatus: 'Belum Bayar',
@@ -133,6 +160,6 @@ export default defineEventHandler(async (event) => {
     }
     fb.registrations.push(registration)
     writeFallbackDb(fb)
-    return { ok: true, message: `Pendaftaran ${comp.name} berhasil. Unggah bukti transfer sekarang!`, registrationId: regId, registration }
+    return { ok: true, message: `Pendaftaran ${comp.name} berhasil. Lanjutkan pembayaran sekarang!`, registrationId: regId, registration }
   }
 })

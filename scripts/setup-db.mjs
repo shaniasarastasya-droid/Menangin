@@ -86,6 +86,7 @@ const SCHEMA_STATEMENTS = [
     asal_sekolah VARCHAR(160) NOT NULL,
     no_whatsapp VARCHAR(40) NOT NULL,
     email VARCHAR(160) NOT NULL DEFAULT '',
+    pas_foto MEDIUMTEXT NULL,
     jenis_kelamin VARCHAR(16) NOT NULL,
     kategori VARCHAR(24) NOT NULL
   ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci`,
@@ -125,6 +126,7 @@ const SCHEMA_STATEMENTS = [
     asal_sekolah VARCHAR(160) NOT NULL,
     no_whatsapp VARCHAR(40) NOT NULL,
     posisi VARCHAR(80) NOT NULL,
+    pas_foto MEDIUMTEXT NULL,
     sort_order INT NOT NULL DEFAULT 0,
     INDEX idx_team_members_reg (registration_id),
     CONSTRAINT fk_team_members_reg FOREIGN KEY (registration_id) REFERENCES registrations(id) ON DELETE CASCADE
@@ -194,7 +196,7 @@ function buildSeedData() {
     { id: 'b-basket-putra', name: 'Basket Putra', category: 'Olahraga Tim', date: '2026-12-12', startTime: '13.00', endTime: '17.00', description: 'Turnamen setengah lapangan dengan rotasi lengkap.', accent: 'red' },
     { id: 'b-mini-soccer-putra', name: 'Mini Soccer Putra', category: 'Olahraga Tim', date: '2026-12-13', startTime: '15.00', endTime: '18.00', description: 'Lapangan sintetis, tikar dua belas menit per babak.', accent: 'green' },
     { id: 'b-olimpiade', name: 'Olimpiade Sains & Logika', category: 'Akademik', date: '2026-12-14', startTime: '09.00', endTime: '12.00', description: 'Fisika, biologi, matematika, dan teka-teki logika.', accent: 'blue' },
-    { id: 'b-cerdas-cermat', name: 'Cerdas Cermat', category: 'Akademik', date: '2026-12-15', startTime: '13.00', endTime: '16.00', description: 'Tiga anggota tim, satu buzzer, banyak pertanyaan.', accent: 'yellow' },
+    { id: 'b-cerdas-cermat', name: 'Cerdas Cermat', category: 'Akademik', date: '2026-12-15', startTime: '13.00', endTime: '16.00', description: 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.', accent: 'yellow' },
     { id: 'b-karya-tulis', name: 'Karya Tulis Pelajar', category: 'Akademik', date: '2026-12-16', startTime: '09.00', endTime: '11.00', description: 'Esai ilmiah maksimal 2.000 kata, dikirim sebelum technical meeting.', accent: 'red' },
   ]
 
@@ -347,8 +349,11 @@ async function main() {
       await conn.query(stmt)
     }
     await conn.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS email VARCHAR(160) NOT NULL DEFAULT ''`)
+    await conn.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS pas_foto MEDIUMTEXT NULL`)
+    await conn.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS pas_foto MEDIUMTEXT NULL`)
     await conn.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(160) NOT NULL DEFAULT ''`)
     await conn.query(`ALTER TABLE winners ADD COLUMN IF NOT EXISTS prize_amount INT NOT NULL DEFAULT 0`)
+    await conn.query(`UPDATE branches SET description = 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.' WHERE id = 'b-cerdas-cermat' AND description LIKE '%anggota tim%'`)
     await conn.query(`UPDATE users SET display_name = 'Ayu Kartika Putri' WHERE id = 'u-peserta' AND display_name = ''`)
     await conn.query(`UPDATE users SET display_name = 'Komite Menangin!' WHERE id = 'u-panitia' AND display_name = ''`)
     await conn.query(`UPDATE participants p INNER JOIN users u ON u.participant_id = p.id SET p.email = u.email WHERE p.email = ''`)
