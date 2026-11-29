@@ -27,7 +27,14 @@ import {
   SEED_PARTICIPANTS,
   buildSeedMembers,
   createInitialSeedData,
+  hashPassword,
 } from './seed-data'
+import {
+  REAL_COMMITTEE_DISPLAY_NAME,
+  REAL_COMMITTEE_EMAIL,
+  REAL_COMMITTEE_PASSWORD,
+  REAL_COMMITTEE_USER_ID,
+} from './demo-scope'
 
 export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS branches (
@@ -175,8 +182,26 @@ export async function ensureSchema(pool: Pool): Promise<void> {
   await pool.query(`ALTER TABLE winners ADD COLUMN IF NOT EXISTS prize_amount INT NOT NULL DEFAULT 0`)
   await pool.query(`UPDATE branches SET description = 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.' WHERE id = 'b-cerdas-cermat' AND description LIKE '%anggota tim%'`)
   await pool.query(`UPDATE users SET display_name = 'Ayu Kartika Putri' WHERE id = 'u-peserta' AND display_name = ''`)
-  await pool.query(`UPDATE users SET display_name = 'Komite Menangin!' WHERE id = 'u-panitia' AND display_name = ''`)
+  await pool.query(`UPDATE users SET display_name = 'Komite Menangin! (Demo)' WHERE id = 'u-panitia' AND (display_name = '' OR display_name = 'Komite Menangin!')`)
   await pool.query(`UPDATE participants p INNER JOIN users u ON u.participant_id = p.id SET p.email = u.email WHERE p.email = ''`)
+
+  // Ensure real committee account (miripkelpshake@gmail.com) exists with role = panitia
+  const [realCommitteeRows] = await pool.query<RowDataPacket[]>(
+    'SELECT id, role FROM users WHERE LOWER(email) = ? LIMIT 1',
+    [REAL_COMMITTEE_EMAIL],
+  )
+  if (realCommitteeRows.length === 0) {
+    await pool.query(
+      `INSERT IGNORE INTO users (id, email, role, participant_id, display_name, password_hash)
+       VALUES (?, ?, 'panitia', NULL, ?, ?)`,
+      [REAL_COMMITTEE_USER_ID, REAL_COMMITTEE_EMAIL, REAL_COMMITTEE_DISPLAY_NAME, hashPassword(REAL_COMMITTEE_PASSWORD)],
+    )
+  } else if (String(realCommitteeRows[0]?.role) !== 'panitia') {
+    await pool.query(
+      `UPDATE users SET role = 'panitia', participant_id = NULL, display_name = ?, password_hash = ? WHERE LOWER(email) = ?`,
+      [REAL_COMMITTEE_DISPLAY_NAME, hashPassword(REAL_COMMITTEE_PASSWORD), REAL_COMMITTEE_EMAIL],
+    )
+  }
 
   // One-time safe migration: align existing seeded demo registrations (r-seed-*) with official gender & team roster rules
   const [migRows] = await pool.query<RowDataPacket[]>(
@@ -425,7 +450,7 @@ export interface FestivalDataPayload {
   settings: { certificateClaimEnabled: boolean }
 }
 
-export async function loadFestivalData(): Promise<FestivalDataPayload> {
+export async function loadFestivalData(isDemo = false): Promise<FestivalDataPayload> {
   await ensureDatabaseReady()
   const pool = getDbPool()
 
@@ -579,6 +604,8 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
 
   const settingsMap = new Map(settingRows.map(row => [String(row.setting_key), String(row.setting_value)]))
 
+  const certSettingKey = isDemo ? 'certificate_claim_enabled_demo' : 'certificate_claim_enabled'
+
   return {
     branches,
     competitions,
@@ -588,7 +615,7 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
     notifications,
     announcements,
     settings: {
-      certificateClaimEnabled: settingsMap.get('certificate_claim_enabled') === 'true',
+      certificateClaimEnabled: settingsMap.get(certSettingKey) === 'true',
     },
   }
 }

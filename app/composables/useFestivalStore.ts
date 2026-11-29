@@ -234,6 +234,7 @@ export const useFestivalStore = () => {
       // Clear local session even if request fails
     }
     state.value.session = { role: null, email: '', participantId: null, displayName: '' }
+    await hydrate(true)
   }
 
   async function updateProfile(input: Omit<ParticipantProfile, 'id'>): Promise<ActionResult> {

@@ -1,5 +1,11 @@
 import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import {
+  REAL_COMMITTEE_DISPLAY_NAME,
+  REAL_COMMITTEE_EMAIL,
+  REAL_COMMITTEE_PASSWORD,
+  REAL_COMMITTEE_USER_ID,
+} from './demo-scope'
+import {
   DEMO_PASSWORD,
   MAX_QUOTA,
   getCompetitionGender,
@@ -249,7 +255,8 @@ export function createInitialSeedData() {
 
   const users: SeedUser[] = [
     { id: 'u-peserta', email: 'peserta@menangin.id', role: 'peserta', participantId: 'p-001', displayName: 'Ayu Kartika Putri', passwordHash: hashPassword(DEMO_PASSWORD) },
-    { id: 'u-panitia', email: 'panitia@menangin.id', role: 'panitia', participantId: null, displayName: 'Komite Menangin!', passwordHash: hashPassword(DEMO_PASSWORD) },
+    { id: 'u-panitia', email: 'panitia@menangin.id', role: 'panitia', participantId: null, displayName: 'Komite Menangin! (Demo)', passwordHash: hashPassword(DEMO_PASSWORD) },
+    { id: REAL_COMMITTEE_USER_ID, email: REAL_COMMITTEE_EMAIL, role: 'panitia', participantId: null, displayName: REAL_COMMITTEE_DISPLAY_NAME, passwordHash: hashPassword(REAL_COMMITTEE_PASSWORD) },
   ]
 
   const registrations = buildSeedRegistrations(participants)

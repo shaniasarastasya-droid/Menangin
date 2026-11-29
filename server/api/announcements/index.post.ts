@@ -1,8 +1,10 @@
 import { randomUUID } from 'node:crypto'
 import type { Announcement, NotificationItem } from '#shared/types/festival'
 import { withTransaction } from '../../utils/db'
+import { isDemoSession } from '../../utils/demo-scope'
 import { isDbConnectionError, readFallbackDb, writeFallbackDb } from '../../utils/fallback-store'
 import { ensureDatabaseReady, stampNow } from '../../utils/schema'
+import { getSessionCookie } from '../../utils/session'
 
 interface AnnouncementBody {
   title?: string
@@ -11,6 +13,8 @@ interface AnnouncementBody {
 }
 
 export default defineEventHandler(async (event) => {
+  const session = getSessionCookie(event)
+  const isDemo = isDemoSession(session)
   const input = await readBody<AnnouncementBody>(event)
   const title = String(input?.title || '').trim()
   const body = String(input?.body || '').trim()
@@ -21,9 +25,9 @@ export default defineEventHandler(async (event) => {
   }
 
   const publishedAt = stampNow()
-  const announcement: Announcement = { id: `a-${randomUUID().slice(0, 8)}`, title, body, tag, publishedAt }
+  const announcement: Announcement = { id: `${isDemo ? 'a-demo-' : 'a-'}${randomUUID().slice(0, 8)}`, title, body, tag, publishedAt }
   const notification: NotificationItem = {
-    id: `n-${randomUUID().slice(0, 8)}`,
+    id: `${isDemo ? 'n-demo-' : 'n-'}${randomUUID().slice(0, 8)}`,
     participantId: 'all',
     type: 'Pengumuman',
     title,

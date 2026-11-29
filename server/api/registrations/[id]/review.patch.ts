@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { ResultSetHeader, RowDataPacket } from 'mysql2/promise'
 import type { NotificationItem, PaymentStatus } from '#shared/types/festival'
 import { withTransaction } from '../../../utils/db'
+import { isDemoRegistrationId } from '../../../utils/demo-scope'
 import { isDbConnectionError, readFallbackDb, writeFallbackDb } from '../../../utils/fallback-store'
 import { ensureDatabaseReady, stampNow } from '../../../utils/schema'
 
@@ -49,8 +50,9 @@ export default defineEventHandler(async (event) => {
       bulletText ? `Poin revisi: ${bulletText}` : '',
       note ? `Catatan panitia: ${note}` : '',
     ].filter(Boolean)
+    const isDemoReg = isDemoRegistrationId(String(registrationId || ''), participantId)
     return {
-      id: `n-${randomUUID().slice(0, 8)}`,
+      id: `${isDemoReg ? 'n-demo-' : 'n-'}${randomUUID().slice(0, 8)}`,
       participantId,
       type: 'Revisi Berkas',
       title: `Perlu Revisi Berkas — ${competitionName}`,

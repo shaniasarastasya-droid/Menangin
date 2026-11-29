@@ -18,8 +18,15 @@ import {
   SEED_PARTICIPANTS,
   buildSeedMembers,
   createInitialSeedData,
+  hashPassword,
   type SeedUser,
 } from './seed-data'
+import {
+  REAL_COMMITTEE_DISPLAY_NAME,
+  REAL_COMMITTEE_EMAIL,
+  REAL_COMMITTEE_PASSWORD,
+  REAL_COMMITTEE_USER_ID,
+} from './demo-scope'
 
 export interface FallbackDbData {
   branches: FestivalBranch[]
@@ -31,6 +38,7 @@ export interface FallbackDbData {
   notifications: NotificationItem[]
   announcements: Announcement[]
   settings: { certificateClaimEnabled: boolean }
+  settingsDemo?: { certificateClaimEnabled: boolean }
 }
 
 const FALLBACK_PATH = resolve(process.cwd(), '.data', 'festival-fallback.json')
@@ -76,6 +84,27 @@ export function readFallbackDb(): FallbackDbData {
 
         // Repair existing seeded demo registrations (r-seed-*) for gender matching & official team roster rules
         let mutated = false
+        const existingRealCommittee = parsed.users.find(u => u.email.toLowerCase() === REAL_COMMITTEE_EMAIL)
+        if (!existingRealCommittee) {
+          parsed.users.push({
+            id: REAL_COMMITTEE_USER_ID,
+            email: REAL_COMMITTEE_EMAIL,
+            role: 'panitia',
+            participantId: null,
+            displayName: REAL_COMMITTEE_DISPLAY_NAME,
+            passwordHash: hashPassword(REAL_COMMITTEE_PASSWORD),
+          })
+          mutated = true
+        } else if (existingRealCommittee.role !== 'panitia') {
+          existingRealCommittee.role = 'panitia'
+          existingRealCommittee.participantId = null
+          existingRealCommittee.displayName = REAL_COMMITTEE_DISPLAY_NAME
+          existingRealCommittee.passwordHash = hashPassword(REAL_COMMITTEE_PASSWORD)
+          mutated = true
+        }
+        if (!parsed.settingsDemo || typeof parsed.settingsDemo.certificateClaimEnabled !== 'boolean') {
+          parsed.settingsDemo = { certificateClaimEnabled: false }
+        }
         for (const b of BRANCH_DATA) {
           if (b.category === 'Olahraga Tim') {
             const existingBranch = parsed.branches.find(item => item.id === b.id)

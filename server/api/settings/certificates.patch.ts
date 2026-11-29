@@ -1,4 +1,5 @@
 import { getDbPool } from '../../utils/db'
+import { isDemoSession } from '../../utils/demo-scope'
 import { isDbConnectionError, readFallbackDb, writeFallbackDb } from '../../utils/fallback-store'
 import { ensureDatabaseReady } from '../../utils/schema'
 import { getSessionCookie } from '../../utils/session'
@@ -9,6 +10,8 @@ export default defineEventHandler(async (event) => {
     return { ok: false, message: 'Hanya panitia yang dapat mengubah status klaim sertifikat.' }
   }
 
+  const isDemo = isDemoSession(session)
+  const settingKey = isDemo ? 'certificate_claim_enabled_demo' : 'certificate_claim_enabled'
   const body = await readBody<{ enabled?: boolean }>(event)
   const enabled = Boolean(body?.enabled)
 
@@ -17,14 +20,18 @@ export default defineEventHandler(async (event) => {
     const pool = getDbPool()
     await pool.execute(
       `INSERT INTO festival_settings (setting_key, setting_value)
-       VALUES ('certificate_claim_enabled', ?)
+       VALUES (?, ?)
        ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)`,
-      [enabled ? 'true' : 'false'],
+      [settingKey, enabled ? 'true' : 'false'],
     )
   } catch (error) {
     if (!isDbConnectionError(error)) throw error
     const fb = readFallbackDb()
-    fb.settings = { certificateClaimEnabled: enabled }
+    if (isDemo) {
+      fb.settingsDemo = { certificateClaimEnabled: enabled }
+    } else {
+      fb.settings = { certificateClaimEnabled: enabled }
+    }
     writeFallbackDb(fb)
   }
 

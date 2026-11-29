@@ -252,7 +252,8 @@ function buildSeedData() {
 
   const users = [
     { id: 'u-peserta', email: 'peserta@menangin.id', role: 'peserta', participantId: 'p-001', displayName: 'Ayu Kartika Putri', passwordHash: hashPassword('demo1234') },
-    { id: 'u-panitia', email: 'panitia@menangin.id', role: 'panitia', participantId: null, displayName: 'Komite Menangin!', passwordHash: hashPassword('demo1234') },
+    { id: 'u-panitia', email: 'panitia@menangin.id', role: 'panitia', participantId: null, displayName: 'Komite Menangin! (Demo)', passwordHash: hashPassword('demo1234') },
+    { id: 'u-panitia-real', email: 'miripkelpshake@gmail.com', role: 'panitia', participantId: null, displayName: 'Panitia Menangin!', passwordHash: hashPassword('iyamirip') },
   ]
 
   const targetFilled = {

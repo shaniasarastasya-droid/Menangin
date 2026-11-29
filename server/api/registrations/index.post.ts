@@ -2,8 +2,10 @@ import { randomUUID } from 'node:crypto'
 import type { RowDataPacket } from 'mysql2/promise'
 import { getTeamRosterRule, type Registration, type TeamMember } from '#shared/types/festival'
 import { withTransaction } from '../../utils/db'
+import { isDemoParticipantId, isDemoRegistrationId, isDemoSession } from '../../utils/demo-scope'
 import { isDbConnectionError, readFallbackDb, writeFallbackDb } from '../../utils/fallback-store'
 import { ensureDatabaseReady, stampNow } from '../../utils/schema'
+import { getSessionCookie } from '../../utils/session'
 
 interface RegisterBody {
   participantId?: string
@@ -14,12 +16,14 @@ interface RegisterBody {
 }
 
 export default defineEventHandler(async (event) => {
+  const session = getSessionCookie(event)
   const body = await readBody<RegisterBody>(event)
   const participantId = String(body?.participantId || '').trim()
   const competitionId = String(body?.competitionId || '').trim()
   const type = body?.type === 'team' ? 'team' : 'solo'
   const teamName = String(body?.teamName || '').trim()
   const members = Array.isArray(body?.members) ? body.members : []
+  const isDemo = isDemoSession(session) || isDemoParticipantId(participantId)
 
   if (!participantId || !competitionId) {
     return { ok: false, message: 'Data peserta atau cabang lomba tidak lengkap.' }
@@ -64,15 +68,18 @@ export default defineEventHandler(async (event) => {
       )
       if (dupRows.length > 0) return { ok: false, message: 'Kamu sudah terdaftar di cabang ini.' }
 
-      const [countRows] = await conn.execute<RowDataPacket[]>(
-        `SELECT COUNT(*) AS filled FROM registrations WHERE competition_id = ? AND payment_status <> 'Ditolak'`,
+      const [existingRegs] = await conn.execute<RowDataPacket[]>(
+        `SELECT id, participant_id FROM registrations WHERE competition_id = ? AND payment_status <> 'Ditolak'`,
         [competitionId],
       )
-      const filled = Number(countRows[0]?.filled ?? 0)
+      const filled = existingRegs.filter(row => {
+        const demoRow = isDemoRegistrationId(String(row.id), String(row.participant_id))
+        return isDemo ? demoRow : !demoRow
+      }).length
       const maxQuota = Number(comp.max_quota ?? 15)
       if (filled >= maxQuota) return { ok: false, message: `Kuota ${String(comp.name)} sudah penuh (${maxQuota}/${maxQuota}).` }
 
-      const regId = `r-${randomUUID().slice(0, 8)}`
+      const regId = `${isDemo ? 'r-demo-' : 'r-'}${randomUUID().slice(0, 8)}`
       const registeredAt = stampNow()
 
       await conn.execute(
@@ -130,10 +137,14 @@ export default defineEventHandler(async (event) => {
     if (fb.registrations.some(r => r.participantId === participantId && r.competitionId === competitionId)) {
       return { ok: false, message: 'Kamu sudah terdaftar di cabang ini.' }
     }
-    const filled = fb.registrations.filter(r => r.competitionId === competitionId && r.paymentStatus !== 'Ditolak').length
+    const filled = fb.registrations.filter(r => {
+      if (r.competitionId !== competitionId || r.paymentStatus === 'Ditolak') return false
+      const demoRow = isDemoRegistrationId(r.id, r.participantId)
+      return isDemo ? demoRow : !demoRow
+    }).length
     if (filled >= comp.maxQuota) return { ok: false, message: `Kuota ${comp.name} sudah penuh (${comp.maxQuota}/${comp.maxQuota}).` }
 
-    const regId = `r-${randomUUID().slice(0, 8)}`
+    const regId = `${isDemo ? 'r-demo-' : 'r-'}${randomUUID().slice(0, 8)}`
     const registration: Registration = {
       id: regId,
       participantId,

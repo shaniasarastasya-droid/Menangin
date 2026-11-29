@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto'
 import type { RowDataPacket } from 'mysql2/promise'
 import type { NotificationItem, NotificationType } from '#shared/types/festival'
 import { withTransaction } from '../../utils/db'
+import { isDemoParticipantId, isDemoRegistrationId, isDemoSession } from '../../utils/demo-scope'
 import { isDbConnectionError, readFallbackDb, writeFallbackDb } from '../../utils/fallback-store'
 import { dispatchExternalNotifications, type ExternalRecipient } from '../../utils/notification-channels'
 import { ensureDatabaseReady, stampNow } from '../../utils/schema'
@@ -19,6 +20,8 @@ interface NotificationBody {
 }
 
 export default defineEventHandler(async (event) => {
+  const session = getSessionCookie(event)
+  const isDemo = isDemoSession(session)
   const body = await readBody<NotificationBody>(event)
   const type = body?.type === 'Stand By Pembagian Trophy' ? 'Stand By Pembagian Trophy' : 'Pelunasan Pembayaran'
   const competitionId = String(body?.competitionId || '').trim()
@@ -52,16 +55,28 @@ export default defineEventHandler(async (event) => {
       } else if (competitionId) {
         if (recipient === 'winners') {
           const [rows] = await conn.execute<RowDataPacket[]>(
-            `SELECT DISTINCT r.participant_id FROM winners w INNER JOIN registrations r ON r.id = w.registration_id WHERE w.competition_id = ?`,
+            `SELECT DISTINCT r.id AS reg_id, r.participant_id FROM winners w INNER JOIN registrations r ON r.id = w.registration_id WHERE w.competition_id = ?`,
             [competitionId],
           )
-          for (const row of rows) participantIds.push(String(row.participant_id))
+          for (const row of rows) {
+            const pid = String(row.participant_id)
+            const demoRow = isDemoRegistrationId(String(row.reg_id), pid)
+            if ((isDemo ? demoRow : !demoRow) && !participantIds.includes(pid)) {
+              participantIds.push(pid)
+            }
+          }
         } else {
           const [rows] = await conn.execute<RowDataPacket[]>(
-            'SELECT DISTINCT participant_id FROM registrations WHERE competition_id = ?',
+            'SELECT DISTINCT id AS reg_id, participant_id FROM registrations WHERE competition_id = ?',
             [competitionId],
           )
-          for (const row of rows) participantIds.push(String(row.participant_id))
+          for (const row of rows) {
+            const pid = String(row.participant_id)
+            const demoRow = isDemoRegistrationId(String(row.reg_id), pid)
+            if ((isDemo ? demoRow : !demoRow) && !participantIds.includes(pid)) {
+              participantIds.push(pid)
+            }
+          }
         }
       }
 
@@ -71,7 +86,7 @@ export default defineEventHandler(async (event) => {
       const inserted: NotificationItem[] = []
       for (const participantId of participantIds) {
         const item: NotificationItem = {
-          id: `n-${randomUUID().slice(0, 8)}`,
+          id: `${isDemo ? 'n-demo-' : 'n-'}${randomUUID().slice(0, 8)}`,
           participantId,
           type,
           title: type,
@@ -95,7 +110,10 @@ export default defineEventHandler(async (event) => {
            FROM participants p
            LEFT JOIN users u ON u.participant_id = p.id`,
         )
-        recipientRows = rows
+        recipientRows = rows.filter(row => {
+          const pid = String(row.id)
+          return isDemo ? isDemoParticipantId(pid) : !isDemoParticipantId(pid)
+        })
       } else {
         const placeholders = participantIds.map(() => '?').join(', ')
         const [rows] = await conn.execute<RowDataPacket[]>(
@@ -134,11 +152,18 @@ export default defineEventHandler(async (event) => {
       if (recipient === 'winners') {
         for (const w of fb.winners.filter(item => item.competitionId === competitionId)) {
           const reg = fb.registrations.find(r => r.id === w.registrationId)
-          if (reg && !participantIds.includes(reg.participantId)) participantIds.push(reg.participantId)
+          if (!reg) continue
+          const demoRow = isDemoRegistrationId(reg.id, reg.participantId)
+          if ((isDemo ? demoRow : !demoRow) && !participantIds.includes(reg.participantId)) {
+            participantIds.push(reg.participantId)
+          }
         }
       } else {
         for (const reg of fb.registrations.filter(r => r.competitionId === competitionId)) {
-          if (!participantIds.includes(reg.participantId)) participantIds.push(reg.participantId)
+          const demoRow = isDemoRegistrationId(reg.id, reg.participantId)
+          if ((isDemo ? demoRow : !demoRow) && !participantIds.includes(reg.participantId)) {
+            participantIds.push(reg.participantId)
+          }
         }
       }
     }
@@ -147,7 +172,7 @@ export default defineEventHandler(async (event) => {
 
     const createdAt = stampNow()
     created = participantIds.map(participantId => ({
-      id: `n-${randomUUID().slice(0, 8)}`,
+      id: `${isDemo ? 'n-demo-' : 'n-'}${randomUUID().slice(0, 8)}`,
       participantId,
       type,
       title: type,
@@ -160,7 +185,7 @@ export default defineEventHandler(async (event) => {
     writeFallbackDb(fb)
 
     const matchedParticipants = recipient === 'all'
-      ? fb.participants
+      ? fb.participants.filter(p => (isDemo ? isDemoParticipantId(p.id) : !isDemoParticipantId(p.id)))
       : fb.participants.filter(p => participantIds.includes(p.id))
 
     const emailByParticipant = new Map(
@@ -175,7 +200,6 @@ export default defineEventHandler(async (event) => {
     }))
   }
 
-  const session = getSessionCookie(event)
   const { deliveries, integration } = await dispatchExternalNotifications(
     externalRecipients,
     {
