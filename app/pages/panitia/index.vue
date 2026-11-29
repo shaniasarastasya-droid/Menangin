@@ -383,9 +383,9 @@
                       Simpan
                     </button>
                     <button
-                      v-if="store.winnerFor(winnerCompetitionId, rank)"
                       type="button"
-                      class="shrink-0 border-2 border-merah bg-paper px-2.5 py-1.5 text-[11px] font-black uppercase text-merah hover:bg-merah hover:text-paper"
+                      :disabled="!store.winnerFor(winnerCompetitionId, rank) && !winnerDraft[rank]"
+                      class="shrink-0 border-2 border-merah bg-paper px-2.5 py-1.5 text-[11px] font-black uppercase text-merah hover:bg-merah hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
                       @click="deleteSingleWinner(rank)"
                     >
                       Hapus
@@ -1177,6 +1177,13 @@ async function saveWinner(rank: 1 | 2 | 3) {
 }
 
 async function deleteSingleWinner(rank: 1 | 2 | 3) {
+  const existing = store.winnerFor(winnerCompetitionId.value, rank)
+  if (!existing) {
+    winnerDraft[rank] = ''
+    prizeDraft[rank] = DEFAULT_PRIZES[rank]
+    store.toast(`Pilihan Juara ${rank} dikosongkan.`, 'info')
+    return
+  }
   const result = await store.removeWinner(winnerCompetitionId.value, rank)
   store.toast(result.message, result.ok ? 'success' : 'error')
   if (result.ok) {
