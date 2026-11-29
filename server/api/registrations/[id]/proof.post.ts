@@ -36,8 +36,38 @@ export default defineEventHandler(async (event) => {
   try {
     await ensureDatabaseReady()
     return await withTransaction(async (conn) => {
-      const [regRows] = await conn.execute<RowDataPacket[]>('SELECT id FROM registrations WHERE id = ? LIMIT 1', [registrationId])
+      const [regRows] = await conn.execute<RowDataPacket[]>(
+        'SELECT id, participant_id, type FROM registrations WHERE id = ? LIMIT 1',
+        [registrationId],
+      )
       if (regRows.length === 0) return { ok: false, message: 'Pendaftaran tidak ditemukan.' }
+
+      if (kind === 'bukti-transfer') {
+        const ownerId = String(regRows[0]?.participant_id || '')
+        const [pRows] = await conn.execute<RowDataPacket[]>(
+          'SELECT pas_foto FROM participants WHERE id = ? LIMIT 1',
+          [ownerId],
+        )
+        if (!String(pRows[0]?.pas_foto || '').trim()) {
+          return {
+            ok: false,
+            message: 'Lengkapi dan simpan Pas Foto pemilik akun di Profilku terlebih dahulu sebelum melakukan pelunasan.',
+          }
+        }
+        if (String(regRows[0]?.type) === 'team') {
+          const [memberRows] = await conn.execute<RowDataPacket[]>(
+            'SELECT nama_lengkap, pas_foto FROM team_members WHERE registration_id = ? ORDER BY sort_order ASC',
+            [registrationId],
+          )
+          const missingPhotoCount = memberRows.filter(m => !String(m.pas_foto || '').trim()).length
+          if (missingPhotoCount > 0) {
+            return {
+              ok: false,
+              message: `Masih ada ${missingPhotoCount} pemain tim yang belum memiliki pas foto. Lengkapi pas foto seluruh pemain tim sebelum melakukan pelunasan.`,
+            }
+          }
+        }
+      }
 
       if (kind === 'pendukung') {
         const [docCountRows] = await conn.execute<RowDataPacket[]>(
@@ -67,6 +97,24 @@ export default defineEventHandler(async (event) => {
     const fb = readFallbackDb()
     const reg = fb.registrations.find(r => r.id === registrationId)
     if (!reg) return { ok: false, message: 'Pendaftaran tidak ditemukan.' }
+    if (kind === 'bukti-transfer') {
+      const owner = fb.participants.find(p => p.id === reg.participantId)
+      if (!String(owner?.pasFoto || '').trim()) {
+        return {
+          ok: false,
+          message: 'Lengkapi dan simpan Pas Foto pemilik akun di Profilku terlebih dahulu sebelum melakukan pelunasan.',
+        }
+      }
+      if (reg.type === 'team') {
+        const missingPhotoCount = reg.members.filter(m => !String(m.pasFoto || '').trim()).length
+        if (missingPhotoCount > 0) {
+          return {
+            ok: false,
+            message: `Masih ada ${missingPhotoCount} pemain tim yang belum memiliki pas foto. Lengkapi pas foto seluruh pemain tim sebelum melakukan pelunasan.`,
+          }
+        }
+      }
+    }
     if (kind === 'pendukung') {
       if (reg.supportingDocs.length >= 2) return { ok: false, message: 'Maksimal 2 dokumen pendukung.' }
       reg.supportingDocs.push(proof)

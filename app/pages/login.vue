@@ -122,7 +122,7 @@
               </p>
               <label class="pressable inline-flex cursor-pointer items-center border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/80">
                 <span>{{ reg.pasFoto ? 'Ganti Pas Foto' : 'Unggah Pas Foto' }}</span>
-                <input type="file" accept="image/*" class="sr-only" @change="onRegisterPhotoSelected">
+                <input type="file" accept="image/*" class="hidden" @change="onRegisterPhotoSelected">
               </label>
             </div>
           </div>

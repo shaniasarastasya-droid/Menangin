@@ -15,7 +15,10 @@
             <button type="button" class="pressable border-2 border-ink bg-kuning px-3 py-1.5 text-xs font-black uppercase" @click="saveProfile">Simpan Profil</button>
           </div>
 
-          <div class="mb-4 flex flex-col gap-3 border-2 border-ink bg-paper-deep p-3.5 sm:flex-row sm:items-center">
+          <div
+            class="mb-4 flex flex-col gap-3 border-2 p-3.5 transition-colors sm:flex-row sm:items-center"
+            :class="highlightProfilePhoto ? 'border-merah bg-merah/10 ring-2 ring-merah' : 'border-ink bg-paper-deep'"
+          >
             <div class="aspect-[3/4] w-24 shrink-0 overflow-hidden border-2 border-ink bg-paper">
               <img
                 v-if="profile.pasFoto"
@@ -33,18 +36,18 @@
                 <span class="text-xs font-black uppercase tracking-wider text-ink">Pas Foto Pemilik Akun</span>
                 <span
                   class="border border-ink px-1.5 py-0.5 text-[10px] font-black uppercase"
-                  :class="profile.pasFoto ? 'bg-hijau text-paper' : 'bg-merah text-paper'"
+                  :class="profile.pasFoto ? 'bg-hijau text-paper' : 'bg-kuning text-ink'"
                 >
-                  {{ profile.pasFoto ? '✓ Terunggah' : 'Wajib Diunggah' }}
+                  {{ profile.pasFoto ? '✓ Terunggah' : 'Wajib Sebelum Pelunasan' }}
                 </span>
               </div>
               <p class="text-[11px] leading-relaxed text-muted">
-                Semua pendaftar wajib mengunggah pas foto (JPG/PNG/WebP, maks. 5 MB, otomatis dipotong rasio 3×4) sebelum mendaftar cabang lomba.
+                Kamu tetap bisa mendaftar cabang lomba terlebih dahulu, namun pas foto (JPG/PNG/WebP, maks. 5 MB, rasio 3×4) <strong>wajib dilengkapi sebelum melakukan pelunasan</strong>.
               </p>
               <div class="flex flex-wrap items-center gap-2">
                 <label class="pressable inline-flex cursor-pointer items-center border-2 border-ink bg-kuning px-3 py-1.5 text-[11px] font-black uppercase text-ink hover:bg-kuning/80">
                   <span>{{ uploadingPhoto ? 'Memproses...' : profile.pasFoto ? 'Ganti Pas Foto' : 'Unggah Pas Foto' }}</span>
-                  <input type="file" accept="image/*" class="sr-only" :disabled="uploadingPhoto" @change="onProfilePhotoSelected">
+                  <input type="file" accept="image/*" class="hidden" :disabled="uploadingPhoto" @change="onProfilePhotoSelected">
                 </label>
                 <span v-if="profile.pasFoto && !store.currentParticipant.value?.pasFoto" class="text-[11px] font-bold text-merah">
                   Klik "Simpan Profil" untuk menyimpan pas foto.
@@ -117,13 +120,13 @@
 
         <div
           v-if="!store.currentParticipant.value?.pasFoto"
-          class="mb-4 flex flex-wrap items-center justify-between gap-3 border-2 border-merah bg-merah/10 px-3.5 py-2.5 text-xs"
+          class="mb-4 flex flex-wrap items-center justify-between gap-3 border-2 border-ink bg-kuning/25 px-3.5 py-2.5 text-xs"
         >
-          <p class="font-semibold text-merah">
-            <strong>Pas foto belum tersimpan.</strong> Unggah &amp; simpan pas foto di bagian <strong>Profilku</strong> terlebih dahulu sebelum mendaftar cabang lomba.
+          <p class="font-semibold text-ink">
+            <strong>Pas foto belum dilengkapi.</strong> Kamu tetap bisa memilih cabang lomba sekarang, namun wajib mengunggah pas foto di <strong>Profilku</strong> sebelum melakukan pelunasan.
           </p>
-          <button type="button" class="border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase text-ink" @click="scrollToProfil">
-            Ke Profilku ↑
+          <button type="button" class="border-2 border-ink bg-paper px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/60" @click="scrollToProfil">
+            Lengkapi Profilku ↑
           </button>
         </div>
 
@@ -162,10 +165,14 @@
                         v-if="registration.type === 'team'"
                         type="button"
                         class="border border-ink px-1.5 py-0.5 text-[10px] font-black uppercase"
-                        :class="expandedMyTeamIds[registration.id] ? 'bg-ink text-kuning' : 'bg-kuning/70 text-ink hover:bg-kuning'"
+                        :class="expandedMyTeamIds[registration.id] ? 'bg-ink text-kuning' : missingTeamPhotos(registration) > 0 ? 'bg-merah text-paper' : 'bg-kuning/70 text-ink hover:bg-kuning'"
                         @click="toggleMyTeamRoster(registration.id)"
                       >
-                        {{ expandedMyTeamIds[registration.id] ? 'Tutup Pemain' : `Lihat ${registration.members.length} Pemain` }}
+                        {{ expandedMyTeamIds[registration.id]
+                          ? 'Tutup Pemain'
+                          : missingTeamPhotos(registration) > 0
+                            ? `Lengkapi Foto (${registration.members.length - missingTeamPhotos(registration)}/${registration.members.length})`
+                            : `Lihat ${registration.members.length} Pemain` }}
                       </button>
                     </div>
                   </td>
@@ -195,13 +202,22 @@
                         {{ registration.proof ? 'Lihat/Ganti' : 'Ambil/Unggah' }}
                       </button>
                       <button type="button" class="border-2 border-ink/40 bg-paper px-2 py-1 text-[11px] font-bold uppercase hover:border-ink" @click="openProof(registration, 'pendukung')">+ Pendukung</button>
+                      <button
+                        type="button"
+                        class="border-2 border-merah/70 bg-paper px-2 py-1 text-[11px] font-black uppercase text-merah hover:bg-merah hover:text-paper"
+                        @click="deleteMyRegistration(registration)"
+                      >
+                        Hapus Lomba
+                      </button>
                     </div>
                     <div v-if="registration.proof" class="mt-1 text-[11px] text-muted">{{ registration.proof.source === 'camera' ? 'Kamera' : 'Unggah' }} · {{ formatStamp(registration.proof.capturedAt) }}</div>
                   </td>
                 </tr>
                 <tr
                   v-if="registration.type === 'team' && expandedMyTeamIds[registration.id]"
-                  class="border-t border-dashed border-ink/25 bg-paper-deep/80"
+                  :id="`team-roster-${registration.id}`"
+                  class="scroll-mt-28 border-t border-dashed border-ink/25"
+                  :class="highlightTeamId === registration.id ? 'bg-merah/10' : 'bg-paper-deep/80'"
                 >
                   <td colspan="5" class="p-3.5">
                     <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
@@ -212,16 +228,35 @@
                         Tutup
                       </button>
                     </div>
+                    <div
+                      v-if="missingTeamPhotos(registration) > 0"
+                      class="mb-3 border-2 border-merah bg-merah/10 px-3 py-2 text-[11px] font-semibold text-merah"
+                    >
+                      Masih ada <strong>{{ missingTeamPhotos(registration) }} pemain</strong> yang belum memiliki pas foto. Klik <strong>Unggah Foto</strong> pada kartu pemain di bawah sebelum melakukan pelunasan.
+                    </div>
                     <div v-if="registration.members.length === 0" class="text-xs text-muted">Belum ada data anggota tim.</div>
                     <div v-else class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                       <div
                         v-for="(member, mIdx) in registration.members"
                         :key="member.id || mIdx"
-                        class="flex gap-2.5 border-2 border-ink bg-paper p-2.5 text-xs"
+                        class="flex gap-2.5 border-2 bg-paper p-2.5 text-xs"
+                        :class="!member.pasFoto ? 'border-merah' : 'border-ink'"
                       >
-                        <div class="aspect-[3/4] w-14 shrink-0 overflow-hidden border border-ink bg-paper-deep">
-                          <img v-if="member.pasFoto" :src="member.pasFoto" :alt="`Pas foto ${member.namaLengkap}`" class="h-full w-full object-cover">
-                          <div v-else class="flex h-full w-full items-center justify-center p-1 text-center text-[8px] font-black uppercase text-muted">3×4</div>
+                        <div class="flex w-14 shrink-0 flex-col items-center gap-1.5">
+                          <div class="aspect-[3/4] w-14 overflow-hidden border border-ink bg-paper-deep">
+                            <img v-if="member.pasFoto" :src="member.pasFoto" :alt="`Pas foto ${member.namaLengkap}`" class="h-full w-full object-cover">
+                            <div v-else class="flex h-full w-full items-center justify-center p-1 text-center text-[8px] font-black uppercase text-merah">3×4</div>
+                          </div>
+                          <label class="pressable inline-flex w-full cursor-pointer items-center justify-center border border-ink bg-kuning px-1 py-0.5 text-center text-[9px] font-black uppercase text-ink hover:bg-kuning/80">
+                            <span>{{ savingTeamMemberKey === `${registration.id}:${member.id}` ? '...' : member.pasFoto ? 'Ganti' : 'Unggah' }}</span>
+                            <input
+                              type="file"
+                              accept="image/*"
+                              class="hidden"
+                              :disabled="savingTeamMemberKey === `${registration.id}:${member.id}`"
+                              @change="onTeamMemberPhotoUpload(registration, mIdx, $event)"
+                            >
+                          </label>
                         </div>
                         <div class="min-w-0 flex-1 space-y-0.5">
                           <div class="flex flex-wrap items-center gap-1">
@@ -237,6 +272,7 @@
                           <div class="truncate font-black text-ink">{{ member.namaLengkap }}</div>
                           <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
                           <div class="truncate text-[11px] font-semibold text-ink">WA: {{ member.noWhatsapp || '-' }}</div>
+                          <div v-if="!member.pasFoto" class="text-[10px] font-black uppercase text-merah">Belum ada pas foto</div>
                         </div>
                       </div>
                     </div>
@@ -335,6 +371,15 @@
                 <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5">Transfer Bank (6 Bank)</span>
                 <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5">E-Wallet (5 Aplikasi)</span>
                 <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5">QRIS</span>
+              </div>
+              <div
+                v-if="reg.paymentStatus !== 'Lunas' && (!store.currentParticipant.value?.pasFoto || missingTeamPhotos(reg) > 0)"
+                class="mt-2.5 border-2 border-ink bg-kuning/30 px-2.5 py-2 text-[11px] font-semibold text-ink"
+              >
+                <span class="font-black uppercase text-merah">Syarat Pelunasan:</span>
+                {{ !store.currentParticipant.value?.pasFoto
+                  ? 'Pas foto pemilik akun di Profilku belum dilengkapi.'
+                  : `Pas foto ${missingTeamPhotos(reg)} pemain tim belum dilengkapi.` }}
               </div>
               <div v-if="reg.revisionPoints?.length" class="mt-2.5 border-2 border-merah bg-pink/20 p-2.5 text-[11px]">
                 <div class="font-black uppercase text-merah">Poin Revisi Panitia:</div>
@@ -629,7 +674,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref, watch } from 'vue'
+import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { isReserveMember, type Registration } from '#shared/types/festival'
 import type { CertificateParams } from '~/utils/certificate'
 import { readAndCompressPasFoto } from '~/utils/photo'
@@ -643,9 +688,17 @@ const deleteAccountOpen = ref(false)
 const deleteConfirmText = ref('')
 const deletingAccount = ref(false)
 const expandedMyTeamIds = reactive<Record<string, boolean>>({})
+const highlightProfilePhoto = ref(false)
+const highlightTeamId = ref('')
+const savingTeamMemberKey = ref('')
 
 function toggleMyTeamRoster(id: string) {
   expandedMyTeamIds[id] = !expandedMyTeamIds[id]
+}
+
+function missingTeamPhotos(reg: Registration): number {
+  if (reg.type !== 'team') return 0
+  return reg.members.filter(m => !String(m.pasFoto || '').trim()).length
 }
 
 function teamBreakdown(reg: Registration): string {
@@ -810,11 +863,6 @@ function scrollToProfil() {
 }
 
 function openRegisterModal() {
-  if (!store.currentParticipant.value?.pasFoto) {
-    store.toast('Unggah dan simpan pas foto di Profilku terlebih dahulu sebelum mendaftar lomba.', 'error')
-    scrollToProfil()
-    return
-  }
   regOpen.value = true
 }
 
@@ -823,11 +871,81 @@ async function saveProfile() {
     store.toast('Lengkapi semua field data diri.', 'error')
     return
   }
-  if (!profile.pasFoto) {
-    store.toast('Pas foto pemilik akun wajib diunggah pada Profilku.', 'error')
+  await store.updateProfile({ ...profile })
+  if (profile.pasFoto) {
+    highlightProfilePhoto.value = false
+  }
+}
+
+async function deleteMyRegistration(registration: Registration) {
+  const compName = store.getCompetition(registration.competitionId)?.name ?? 'cabang lomba ini'
+  if (
+    import.meta.client
+    && !window.confirm(`Hapus pendaftaran "${compName}"? Slot kuota akan dikembalikan dan data pendaftaran lomba ini akan dihapus.`)
+  ) {
     return
   }
-  await store.updateProfile({ ...profile })
+  const result = await store.removeRegistration(registration.id)
+  store.toast(result.message, result.ok ? 'success' : 'error')
+}
+
+async function onTeamMemberPhotoUpload(registration: Registration, memberIndex: number, event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const targetMember = registration.members[memberIndex]
+  if (!targetMember) return
+  const key = `${registration.id}:${targetMember.id}`
+  savingTeamMemberKey.value = key
+  try {
+    const processed = await readAndCompressPasFoto(file)
+    if (!processed.ok) {
+      store.toast(processed.message, 'error')
+      return
+    }
+    const nextMembers = registration.members.map((m, idx) =>
+      idx === memberIndex ? { ...m, pasFoto: processed.dataUrl } : { ...m },
+    )
+    const result = await store.updateRegistrationMembers(registration.id, nextMembers)
+    store.toast(
+      result.ok ? `Pas foto ${targetMember.namaLengkap} berhasil disimpan.` : result.message,
+      result.ok ? 'success' : 'error',
+    )
+    if (result.ok && missingTeamPhotos({ ...registration, members: nextMembers }) === 0) {
+      highlightTeamId.value = ''
+    }
+  } finally {
+    savingTeamMemberKey.value = ''
+  }
+}
+
+async function ensurePhotosCompleteBeforePayment(registration: Registration): Promise<boolean> {
+  if (!store.currentParticipant.value?.pasFoto) {
+    store.toast('Lengkapi dan simpan Pas Foto pemilik akun di Profilku terlebih dahulu sebelum melakukan pelunasan.', 'error')
+    highlightProfilePhoto.value = true
+    scrollToProfil()
+    setTimeout(() => { highlightProfilePhoto.value = false }, 4500)
+    return false
+  }
+  const missingCount = missingTeamPhotos(registration)
+  if (missingCount > 0) {
+    store.toast(
+      `Lengkapi Pas Foto untuk ${missingCount} pemain tim "${registration.teamName}" terlebih dahulu sebelum melakukan pelunasan.`,
+      'error',
+    )
+    expandedMyTeamIds[registration.id] = true
+    highlightTeamId.value = registration.id
+    await nextTick()
+    if (import.meta.client) {
+      document.getElementById(`team-roster-${registration.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' })
+    }
+    setTimeout(() => {
+      if (highlightTeamId.value === registration.id) highlightTeamId.value = ''
+    }, 4500)
+    return false
+  }
+  return true
 }
 
 function openDeleteAccountModal() {
@@ -852,17 +970,25 @@ async function confirmDeleteSelfAccount() {
   }
 }
 
-function openPayment(registration: Registration) {
+async function openPayment(registration: Registration) {
+  if (registration.paymentStatus !== 'Lunas') {
+    const ready = await ensurePhotosCompleteBeforePayment(registration)
+    if (!ready) return
+  }
   paymentTarget.value = { registration, competition: store.getCompetition(registration.competitionId) }
   paymentOpen.value = true
 }
 
 function onUploadFromPayment(registration: Registration) {
   paymentOpen.value = false
-  openProof(registration, 'bukti-transfer')
+  void openProof(registration, 'bukti-transfer')
 }
 
-function openProof(registration: Registration, kind: 'bukti-transfer' | 'pendukung') {
+async function openProof(registration: Registration, kind: 'bukti-transfer' | 'pendukung') {
+  if (kind === 'bukti-transfer') {
+    const ready = await ensurePhotosCompleteBeforePayment(registration)
+    if (!ready) return
+  }
   proofKind.value = kind
   proofTarget.value = { registration, competition: store.getCompetition(registration.competitionId) }
   proofOpen.value = true
@@ -875,14 +1001,27 @@ async function saveProof(payload: { dataUrl: string; name: string; source: 'came
   if (result.ok) proofOpen.value = false
 }
 
-function onRegistered(registrationId: string) {
+async function onRegistered(registrationId: string) {
   regOpen.value = false
   const created = store.getRegistration(registrationId)
+  if (!created) return
+  const needsOwnerPhoto = !store.currentParticipant.value?.pasFoto
+  const needsTeamPhoto = missingTeamPhotos(created) > 0
+  if (needsOwnerPhoto || needsTeamPhoto) {
+    store.toast(
+      needsOwnerPhoto
+        ? 'Pendaftaran tersimpan! Lengkapi pas foto di Profilku sebelum melakukan pelunasan.'
+        : 'Pendaftaran tim tersimpan! Lengkapi pas foto seluruh pemain tim sebelum melakukan pelunasan.',
+      'info',
+    )
+    if (needsTeamPhoto) {
+      expandedMyTeamIds[created.id] = true
+    }
+    return
+  }
   if (import.meta.client) {
     document.getElementById('pembayaran')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
   }
-  if (created) {
-    openPayment(created)
-  }
+  await openPayment(created)
 }
 </script>

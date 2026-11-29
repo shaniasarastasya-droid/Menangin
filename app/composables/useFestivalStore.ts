@@ -374,6 +374,24 @@ export const useFestivalStore = () => {
     }
   }
 
+  async function updateRegistrationMembers(registrationId: string, members: TeamMember[]): Promise<ActionResult> {
+    try {
+      const res = await $fetch<ActionResult & { members?: TeamMember[] }>(`/api/registrations/${registrationId}/members`, {
+        method: 'PATCH',
+        body: { members },
+      })
+      if (res.ok && res.members) {
+        const registration = getRegistration(registrationId)
+        if (registration) {
+          registration.members = res.members
+        }
+      }
+      return { ok: res.ok, message: res.message }
+    } catch {
+      return { ok: false, message: 'Gagal menyimpan data pemain tim ke database.' }
+    }
+  }
+
   function winnerFor(competitionId: string, rank: 1 | 2 | 3): WinnerRecord | undefined {
     return state.value.winners.find(winner => winner.competitionId === competitionId && winner.rank === rank)
   }
@@ -590,6 +608,7 @@ export const useFestivalStore = () => {
     saveProof,
     reviewProof,
     removeRegistration,
+    updateRegistrationMembers,
     winnerFor,
     upsertWinner,
     removeWinner,

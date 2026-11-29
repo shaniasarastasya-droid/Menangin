@@ -35,9 +35,6 @@ export default defineEventHandler(async (event) => {
   if (email !== undefined && email !== '' && !EMAIL_RE.test(email)) {
     return { ok: false, message: 'Format email tidak valid.' }
   }
-  if (!pasFoto) {
-    return { ok: false, message: 'Pas foto peserta wajib diunggah di profil sebelum menyimpan.' }
-  }
 
   let updatedSession: Session | undefined
 
@@ -68,7 +65,7 @@ export default defineEventHandler(async (event) => {
         `UPDATE participants
          SET nama_lengkap = ?, asal_sekolah = ?, no_whatsapp = ?, email = ?, pas_foto = ?, jenis_kelamin = ?, kategori = ?
          WHERE id = ?`,
-        [namaLengkap, asalSekolah, noWhatsapp, finalEmail, pasFoto, jenisKelamin, kategori, id],
+        [namaLengkap, asalSekolah, noWhatsapp, finalEmail, pasFoto || null, jenisKelamin, kategori, id],
       )
       if (updateRes.affectedRows === 0) {
         return { ok: false as const, message: 'Profil peserta tidak ditemukan.' }
@@ -92,7 +89,7 @@ export default defineEventHandler(async (event) => {
         asalSekolah,
         noWhatsapp,
         email: finalEmail,
-        pasFoto,
+        pasFoto: pasFoto || '',
         jenisKelamin,
         kategori,
       }
@@ -115,7 +112,9 @@ export default defineEventHandler(async (event) => {
 
     return {
       ok: true,
-      message: 'Seluruh data diri & pas foto berhasil disimpan ke database.',
+      message: pasFoto
+        ? 'Seluruh data diri & pas foto berhasil disimpan ke database.'
+        : 'Data diri berhasil disimpan. Jangan lupa unggah pas foto sebelum pelunasan.',
       participant: result.participant,
       ...(updatedSession ? { session: updatedSession } : {}),
     }
@@ -144,7 +143,7 @@ export default defineEventHandler(async (event) => {
       asalSekolah,
       noWhatsapp,
       email: finalEmail,
-      pasFoto,
+      pasFoto: pasFoto || '',
       jenisKelamin,
       kategori,
     }
@@ -168,7 +167,9 @@ export default defineEventHandler(async (event) => {
 
     return {
       ok: true,
-      message: 'Seluruh data diri & pas foto berhasil disimpan.',
+      message: pasFoto
+        ? 'Seluruh data diri & pas foto berhasil disimpan.'
+        : 'Data diri berhasil disimpan. Jangan lupa unggah pas foto sebelum pelunasan.',
       participant: updated,
       ...(updatedSession ? { session: updatedSession } : {}),
     }
