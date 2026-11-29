@@ -83,6 +83,22 @@
               </select>
             </label>
           </div>
+
+          <div class="mt-5 flex flex-wrap items-center justify-between gap-3 border-t-2 border-dashed border-merah/40 pt-4">
+            <div class="max-w-md">
+              <div class="text-[11px] font-black uppercase tracking-wider text-merah">Hapus Akun Peserta</div>
+              <p class="mt-0.5 text-[11px] leading-relaxed text-muted">
+                Menghapus akun akan menghapus permanen akun login, profil, pas foto, seluruh pendaftaran lomba, anggota tim, bukti transfer, dan notifikasi dari database.
+              </p>
+            </div>
+            <button
+              type="button"
+              class="pressable border-2 border-merah bg-paper px-3 py-1.5 text-xs font-black uppercase text-merah hover:bg-merah hover:text-paper"
+              @click="openDeleteAccountModal"
+            >
+              Hapus Akun Saya
+            </button>
+          </div>
         </div>
 
         <ParticipantPassCard v-if="store.currentParticipant.value" :participant="store.currentParticipant.value" :registrations="store.myRegistrations.value" />
@@ -111,6 +127,18 @@
           </button>
         </div>
 
+        <div
+          v-if="revisionRegistrations.length > 0"
+          class="mb-4 border-[3px] border-ink bg-pink/35 px-4 py-3 text-xs"
+        >
+          <div class="font-black uppercase tracking-wider text-ink">
+            ⚠ Perlu Perhatian: {{ revisionRegistrations.length }} Pendaftaran Memiliki Poin Revisi dari Panitia
+          </div>
+          <p class="mt-1 text-ink/85">
+            Periksa daftar poin revisi di bawah setiap cabang lomba, perbaiki data/berkas yang diminta, lalu unggah ulang bukti agar panitia dapat memverifikasi kembali.
+          </p>
+        </div>
+
         <div class="overflow-x-auto border-2 border-ink">
           <table class="min-w-full text-left text-sm">
             <thead class="bg-ink text-[11px] uppercase tracking-wider text-paper">
@@ -123,39 +151,130 @@
               </tr>
             </thead>
             <tbody>
-              <tr v-for="registration in enrichedRegistrations" :key="registration.id" class="border-t border-ink/15 align-top">
-                <td class="px-3 py-3">
-                  <div class="font-bold">{{ registration.competition?.name }}</div>
-                  <div class="text-xs text-muted">{{ registration.type === 'team' ? `Tim: ${registration.teamName}` : 'Individu' }}</div>
-                  <div v-if="registration.winnerRank" class="mt-1 inline-block bg-kuning px-1.5 py-0.5 text-[10px] font-black uppercase">Juara {{ registration.winnerRank }}</div>
-                </td>
-                <td class="px-3 py-3 text-xs">
-                  <div class="font-semibold">{{ formatDate(registration.branch?.date ?? '') }}</div>
-                  <div class="text-muted">{{ registration.branch?.startTime }}–{{ registration.branch?.endTime }}</div>
-                </td>
-                <td class="px-3 py-3 font-semibold">{{ rupiah(registration.competition?.fee ?? 0) }}</td>
-                <td class="px-3 py-3">
-                  <span class="inline-block px-2 py-1 text-[11px] font-black uppercase" :class="paymentTone(registration.paymentStatus)">{{ registration.paymentStatus }}</span>
-                  <p v-if="registration.reviewNote" class="mt-1 max-w-[14rem] text-[11px] text-muted">{{ registration.reviewNote }}</p>
-                </td>
-                <td class="px-3 py-3">
-                  <div class="flex flex-wrap gap-2">
-                    <button
-                      v-if="registration.paymentStatus !== 'Lunas'"
-                      type="button"
-                      class="border-2 border-ink bg-kuning px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/80"
-                      @click="openPayment(registration)"
-                    >
-                      Bayar
-                    </button>
-                    <button type="button" class="border-2 border-ink bg-paper px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/20" @click="openProof(registration, 'bukti-transfer')">
-                      {{ registration.proof ? 'Lihat/Ganti' : 'Ambil/Unggah' }}
-                    </button>
-                    <button type="button" class="border-2 border-ink/40 bg-paper px-2 py-1 text-[11px] font-bold uppercase hover:border-ink" @click="openProof(registration, 'pendukung')">+ Pendukung</button>
-                  </div>
-                  <div v-if="registration.proof" class="mt-1 text-[11px] text-muted">{{ registration.proof.source === 'camera' ? 'Kamera' : 'Unggah' }} · {{ formatStamp(registration.proof.capturedAt) }}</div>
-                </td>
-              </tr>
+              <template v-for="registration in enrichedRegistrations" :key="registration.id">
+                <tr class="border-t border-ink/15 align-top">
+                  <td class="px-3 py-3">
+                    <div class="font-bold">{{ registration.competition?.name }}</div>
+                    <div class="text-xs text-muted">{{ registration.type === 'team' ? `Tim: ${registration.teamName} (${registration.members.length} pemain)` : 'Individu' }}</div>
+                    <div class="mt-1 flex flex-wrap items-center gap-1.5">
+                      <span v-if="registration.winnerRank" class="inline-block bg-kuning px-1.5 py-0.5 text-[10px] font-black uppercase">Juara {{ registration.winnerRank }}</span>
+                      <button
+                        v-if="registration.type === 'team'"
+                        type="button"
+                        class="border border-ink px-1.5 py-0.5 text-[10px] font-black uppercase"
+                        :class="expandedMyTeamIds[registration.id] ? 'bg-ink text-kuning' : 'bg-kuning/70 text-ink hover:bg-kuning'"
+                        @click="toggleMyTeamRoster(registration.id)"
+                      >
+                        {{ expandedMyTeamIds[registration.id] ? 'Tutup Pemain' : `Lihat ${registration.members.length} Pemain` }}
+                      </button>
+                    </div>
+                  </td>
+                  <td class="px-3 py-3 text-xs">
+                    <div class="font-semibold">{{ formatDate(registration.branch?.date ?? '') }}</div>
+                    <div class="text-muted">{{ registration.branch?.startTime }}–{{ registration.branch?.endTime }}</div>
+                  </td>
+                  <td class="px-3 py-3 font-semibold">{{ rupiah(registration.competition?.fee ?? 0) }}</td>
+                  <td class="px-3 py-3">
+                    <span class="inline-block px-2 py-1 text-[11px] font-black uppercase" :class="paymentTone(registration.paymentStatus)">{{ registration.paymentStatus }}</span>
+                    <div v-if="registration.revisionPoints?.length" class="mt-1 text-[10px] font-black uppercase text-merah">
+                      {{ registration.revisionPoints.length }} Poin Revisi
+                    </div>
+                    <p v-if="registration.reviewNote && !registration.revisionPoints?.length" class="mt-1 max-w-[14rem] text-[11px] text-muted">{{ registration.reviewNote }}</p>
+                  </td>
+                  <td class="px-3 py-3">
+                    <div class="flex flex-wrap gap-2">
+                      <button
+                        v-if="registration.paymentStatus !== 'Lunas'"
+                        type="button"
+                        class="border-2 border-ink bg-kuning px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/80"
+                        @click="openPayment(registration)"
+                      >
+                        Bayar
+                      </button>
+                      <button type="button" class="border-2 border-ink bg-paper px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/20" @click="openProof(registration, 'bukti-transfer')">
+                        {{ registration.proof ? 'Lihat/Ganti' : 'Ambil/Unggah' }}
+                      </button>
+                      <button type="button" class="border-2 border-ink/40 bg-paper px-2 py-1 text-[11px] font-bold uppercase hover:border-ink" @click="openProof(registration, 'pendukung')">+ Pendukung</button>
+                    </div>
+                    <div v-if="registration.proof" class="mt-1 text-[11px] text-muted">{{ registration.proof.source === 'camera' ? 'Kamera' : 'Unggah' }} · {{ formatStamp(registration.proof.capturedAt) }}</div>
+                  </td>
+                </tr>
+                <tr
+                  v-if="registration.type === 'team' && expandedMyTeamIds[registration.id]"
+                  class="border-t border-dashed border-ink/25 bg-paper-deep/80"
+                >
+                  <td colspan="5" class="p-3.5">
+                    <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
+                      <span class="text-[11px] font-black uppercase tracking-wider text-biru">
+                        Roster Lengkap Tim {{ registration.teamName }} — {{ teamBreakdown(registration) }}
+                      </span>
+                      <button type="button" class="text-[11px] font-bold uppercase text-muted underline hover:text-ink" @click="toggleMyTeamRoster(registration.id)">
+                        Tutup
+                      </button>
+                    </div>
+                    <div v-if="registration.members.length === 0" class="text-xs text-muted">Belum ada data anggota tim.</div>
+                    <div v-else class="grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
+                      <div
+                        v-for="(member, mIdx) in registration.members"
+                        :key="member.id || mIdx"
+                        class="flex gap-2.5 border-2 border-ink bg-paper p-2.5 text-xs"
+                      >
+                        <div class="aspect-[3/4] w-14 shrink-0 overflow-hidden border border-ink bg-paper-deep">
+                          <img v-if="member.pasFoto" :src="member.pasFoto" :alt="`Pas foto ${member.namaLengkap}`" class="h-full w-full object-cover">
+                          <div v-else class="flex h-full w-full items-center justify-center p-1 text-center text-[8px] font-black uppercase text-muted">3×4</div>
+                        </div>
+                        <div class="min-w-0 flex-1 space-y-0.5">
+                          <div class="flex flex-wrap items-center gap-1">
+                            <span class="bg-ink px-1 py-0.5 text-[9px] font-black text-kuning">#{{ mIdx + 1 }}</span>
+                            <span
+                              class="px-1 py-0.5 text-[9px] font-black uppercase"
+                              :class="isReserveMember(member, mIdx, registration.competitionId) ? 'border border-ink bg-kuning text-ink' : 'bg-biru text-paper'"
+                            >
+                              {{ isReserveMember(member, mIdx, registration.competitionId) ? 'Cadangan' : 'Inti' }}
+                            </span>
+                            <span v-if="member.posisi" class="truncate border border-ink/30 bg-paper-deep px-1 py-0.5 text-[9px] font-bold">{{ member.posisi }}</span>
+                          </div>
+                          <div class="truncate font-black text-ink">{{ member.namaLengkap }}</div>
+                          <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
+                          <div class="truncate text-[11px] font-semibold text-ink">WA: {{ member.noWhatsapp || '-' }}</div>
+                        </div>
+                      </div>
+                    </div>
+                  </td>
+                </tr>
+                <tr
+                  v-if="registration.paymentStatus === 'Perlu Diperbaiki' || (registration.revisionPoints && registration.revisionPoints.length > 0)"
+                  class="border-t border-dashed border-merah/40 bg-pink/20"
+                >
+                  <td colspan="5" class="px-3.5 py-3 text-xs">
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <span class="font-black uppercase tracking-wider text-merah">
+                        Poin Revisi dari Panitia ({{ registration.competition?.name }})
+                      </span>
+                      <span v-if="registration.paymentStatus === 'Menunggu Verifikasi'" class="border border-ink bg-kuning px-2 py-0.5 text-[10px] font-black uppercase text-ink">
+                        Menunggu Verifikasi Ulang Panitia
+                      </span>
+                    </div>
+                    <ol v-if="registration.revisionPoints?.length" class="mt-2 list-decimal space-y-1 pl-5 font-semibold text-ink">
+                      <li v-for="(pt, pIdx) in registration.revisionPoints" :key="pIdx">{{ pt }}</li>
+                    </ol>
+                    <p v-if="registration.reviewNote" class="mt-2 border-l-2 border-merah pl-2 text-[11px] text-ink/85">
+                      <strong>Catatan tambahan:</strong> {{ registration.reviewNote }}
+                    </p>
+                    <div class="mt-2.5 flex flex-wrap gap-2">
+                      <button type="button" class="border-2 border-ink bg-paper px-2.5 py-1 text-[10px] font-black uppercase hover:bg-kuning/30" @click="scrollToProfil">
+                        Perbaiki Profil / Pas Foto
+                      </button>
+                      <button type="button" class="border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase hover:bg-kuning/80" @click="openProof(registration, 'bukti-transfer')">
+                        Unggah Ulang Bukti Transfer
+                      </button>
+                      <button type="button" class="border-2 border-ink bg-paper px-2.5 py-1 text-[10px] font-black uppercase hover:bg-kuning/30" @click="openProof(registration, 'pendukung')">
+                        + Unggah Dokumen Pendukung
+                      </button>
+                    </div>
+                  </td>
+                </tr>
+              </template>
               <tr v-if="enrichedRegistrations.length === 0">
                 <td colspan="5" class="px-3 py-8 text-center text-sm text-muted">Belum ada pendaftaran. Klik <strong>+ Daftar Cabang</strong> untuk mulai.</td>
               </tr>
@@ -216,6 +335,12 @@
                 <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5">Transfer Bank (6 Bank)</span>
                 <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5">E-Wallet (5 Aplikasi)</span>
                 <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5">QRIS</span>
+              </div>
+              <div v-if="reg.revisionPoints?.length" class="mt-2.5 border-2 border-merah bg-pink/20 p-2.5 text-[11px]">
+                <div class="font-black uppercase text-merah">Poin Revisi Panitia:</div>
+                <ol class="mt-1 list-decimal space-y-0.5 pl-4 font-semibold text-ink">
+                  <li v-for="(pt, pIdx) in reg.revisionPoints" :key="pIdx">{{ pt }}</li>
+                </ol>
               </div>
               <p v-if="reg.reviewNote" class="mt-2 border-l-2 border-merah pl-2 text-[11px] text-merah">{{ reg.reviewNote }}</p>
             </div>
@@ -456,12 +581,56 @@
       @close="proofOpen = false"
       @confirm="saveProof"
     />
+
+    <Teleport to="body">
+      <div v-if="deleteAccountOpen" class="fixed inset-0 z-[85] flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Konfirmasi hapus akun">
+        <div class="absolute inset-0 bg-ink/60" @click="deleteAccountOpen = false" />
+        <div class="pop-in relative z-10 w-full max-w-md border-[3px] border-ink bg-paper p-5 ink-shadow-lg">
+          <div class="border-b-2 border-ink pb-3">
+            <p class="text-[10px] font-black uppercase tracking-[0.25em] text-merah">Tindakan Permanen</p>
+            <h3 class="poster-title mt-1 text-2xl">Hapus Akun Peserta?</h3>
+          </div>
+          <div class="mt-3 space-y-2.5 text-xs leading-relaxed text-ink">
+            <p>
+              Seluruh data akun <strong>{{ store.currentParticipant.value?.namaLengkap }}</strong> ({{ store.session.value.email }}) akan dihapus permanen dari database, meliputi:
+            </p>
+            <ul class="list-disc space-y-1 pl-5 text-muted">
+              <li>Akun login, profil data diri, dan pas foto</li>
+              <li>Seluruh pendaftaran cabang lomba &amp; data anggota tim</li>
+              <li>Bukti transfer, dokumen pendukung, dan notifikasi</li>
+            </ul>
+            <label class="block pt-1">
+              <span class="mb-1 block text-[11px] font-black uppercase tracking-wider text-merah">Ketik HAPUS untuk konfirmasi</span>
+              <input
+                v-model="deleteConfirmText"
+                type="text"
+                placeholder="HAPUS"
+                class="w-full border-2 border-ink bg-paper px-3 py-2 text-sm font-black uppercase outline-none focus:bg-merah/10"
+              >
+            </label>
+          </div>
+          <div class="mt-4 flex flex-wrap justify-end gap-2">
+            <button type="button" class="border-2 border-ink bg-paper px-3 py-2 text-xs font-black uppercase" :disabled="deletingAccount" @click="deleteAccountOpen = false">
+              Batal
+            </button>
+            <button
+              type="button"
+              class="pressable border-2 border-ink bg-merah px-4 py-2 text-xs font-black uppercase text-paper disabled:cursor-not-allowed disabled:opacity-40"
+              :disabled="deletingAccount || deleteConfirmText.trim().toUpperCase() !== 'HAPUS'"
+              @click="confirmDeleteSelfAccount"
+            >
+              {{ deletingAccount ? 'Menghapus...' : 'Ya, Hapus Permanen' }}
+            </button>
+          </div>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import type { Registration } from '#shared/types/festival'
+import { isReserveMember, type Registration } from '#shared/types/festival'
 import type { CertificateParams } from '~/utils/certificate'
 import { readAndCompressPasFoto } from '~/utils/photo'
 
@@ -470,6 +639,20 @@ definePageMeta({ layout: 'dashboard' })
 const store = useFestivalStore()
 const regOpen = ref(false)
 const uploadingPhoto = ref(false)
+const deleteAccountOpen = ref(false)
+const deleteConfirmText = ref('')
+const deletingAccount = ref(false)
+const expandedMyTeamIds = reactive<Record<string, boolean>>({})
+
+function toggleMyTeamRoster(id: string) {
+  expandedMyTeamIds[id] = !expandedMyTeamIds[id]
+}
+
+function teamBreakdown(reg: Registration): string {
+  const reserves = reg.members.filter((m, idx) => isReserveMember(m, idx, reg.competitionId)).length
+  const starters = reg.members.length - reserves
+  return `${starters} Inti · ${reserves} Cadangan (Total ${reg.members.length} Pemain)`
+}
 const paymentOpen = ref(false)
 const paymentTarget = ref<{ registration: Registration; competition: ReturnType<typeof store.getCompetition> } | null>(null)
 const proofOpen = ref(false)
@@ -511,6 +694,10 @@ const enrichedRegistrations = computed(() => store.myRegistrations.value.map(reg
   const branch = competition ? store.getBranch(competition.branchId) : undefined
   return { ...registration, competition, branch }
 }).reverse())
+
+const revisionRegistrations = computed(() =>
+  enrichedRegistrations.value.filter(reg => reg.paymentStatus === 'Perlu Diperbaiki' || (reg.revisionPoints?.length ?? 0) > 0),
+)
 
 const unpaidTotal = computed(() =>
   enrichedRegistrations.value
@@ -641,6 +828,28 @@ async function saveProfile() {
     return
   }
   await store.updateProfile({ ...profile })
+}
+
+function openDeleteAccountModal() {
+  deleteConfirmText.value = ''
+  deleteAccountOpen.value = true
+}
+
+async function confirmDeleteSelfAccount() {
+  const participant = store.currentParticipant.value
+  if (!participant || deletingAccount.value) return
+  if (deleteConfirmText.value.trim().toUpperCase() !== 'HAPUS') return
+  deletingAccount.value = true
+  try {
+    const result = await store.deleteParticipantAccount(participant.id)
+    store.toast(result.message, result.ok ? 'success' : 'error')
+    if (result.ok) {
+      deleteAccountOpen.value = false
+      await navigateTo('/login')
+    }
+  } finally {
+    deletingAccount.value = false
+  }
 }
 
 function openPayment(registration: Registration) {

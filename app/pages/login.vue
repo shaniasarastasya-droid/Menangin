@@ -102,6 +102,31 @@
             </select>
           </label>
 
+          <div class="flex flex-col gap-3 border-[3px] border-ink bg-paper-deep p-3 sm:flex-row sm:items-center">
+            <div class="aspect-[3/4] w-16 shrink-0 overflow-hidden border-2 border-ink bg-paper">
+              <img v-if="reg.pasFoto" :src="reg.pasFoto" alt="Pratinjau Pas Foto" class="h-full w-full object-cover">
+              <div v-else class="flex h-full w-full flex-col items-center justify-center p-1 text-center text-[9px] font-black uppercase leading-tight text-muted">
+                <span>Pas Foto</span>
+                <span class="text-merah">3×4</span>
+              </div>
+            </div>
+            <div class="min-w-0 flex-1 space-y-1.5">
+              <div class="flex flex-wrap items-center gap-1.5">
+                <span class="text-xs font-black uppercase tracking-wider">Pas Foto Profil (3×4)</span>
+                <span class="border border-ink px-1.5 py-0.5 text-[9px] font-black uppercase" :class="reg.pasFoto ? 'bg-hijau text-paper' : 'bg-kuning text-ink'">
+                  {{ reg.pasFoto ? '✓ Siap Disimpan' : 'Disarankan Langsung Unggah' }}
+                </span>
+              </div>
+              <p class="text-[11px] leading-snug text-muted">
+                Seluruh data diri &amp; pas foto langsung tersimpan ke database. Pas foto wajib ada sebelum mendaftar cabang lomba.
+              </p>
+              <label class="pressable inline-flex cursor-pointer items-center border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/80">
+                <span>{{ reg.pasFoto ? 'Ganti Pas Foto' : 'Unggah Pas Foto' }}</span>
+                <input type="file" accept="image/*" class="sr-only" @change="onRegisterPhotoSelected">
+              </label>
+            </div>
+          </div>
+
           <div class="grid gap-3 sm:grid-cols-2">
             <label class="block">
               <span class="mb-1 block text-xs font-black uppercase tracking-wider">Kata Sandi</span>
@@ -187,6 +212,7 @@
 <script setup lang="ts">
 import { reactive, ref, watch } from 'vue'
 import type { Role } from '#shared/types/festival'
+import { readAndCompressPasFoto } from '~/utils/photo'
 
 definePageMeta({ layout: 'default' })
 
@@ -203,11 +229,26 @@ const reg = reactive({
   email: '',
   asalSekolah: '',
   noWhatsapp: '',
+  pasFoto: '',
   jenisKelamin: 'Putra' as 'Putra' | 'Putri',
   kategori: 'Siswa' as 'Siswa' | 'Mahasiswa' | 'Umum',
   password: '',
   confirmPassword: '',
 })
+
+async function onRegisterPhotoSelected(event: Event) {
+  const input = event.target as HTMLInputElement
+  const file = input.files?.[0]
+  input.value = ''
+  if (!file) return
+  const result = await readAndCompressPasFoto(file)
+  if (!result.ok) {
+    error.value = result.message
+    return
+  }
+  reg.pasFoto = result.dataUrl
+  error.value = ''
+}
 
 const pesertaHighlights = [
   'Lengkapi data diri dan kelola profil festival.',
@@ -283,6 +324,7 @@ async function submitRegister() {
       namaLengkap: reg.namaLengkap,
       asalSekolah: reg.asalSekolah,
       noWhatsapp: reg.noWhatsapp,
+      pasFoto: reg.pasFoto,
       jenisKelamin: reg.jenisKelamin,
       kategori: reg.kategori,
     })

@@ -1,24 +1,33 @@
 import type { Pool, PoolConnection, RowDataPacket } from 'mysql2/promise'
-import type {
-  Accent,
-  Announcement,
-  Category,
-  Competition,
-  Division,
-  DocumentProof,
-  FestivalBranch,
-  MAX_QUOTA,
-  NotificationItem,
-  NotificationType,
-  ParticipantProfile,
-  PaymentStatus,
-  ProofSource,
-  Registration,
-  TeamMember,
-  WinnerRecord,
+import {
+  getCompetitionGender,
+  getTeamRosterRule,
+  type Accent,
+  type Announcement,
+  type Category,
+  type Competition,
+  type Division,
+  type DocumentProof,
+  type FestivalBranch,
+  type MAX_QUOTA,
+  type NotificationItem,
+  type NotificationType,
+  type ParticipantProfile,
+  type PaymentStatus,
+  type ProofSource,
+  type Registration,
+  type TeamMember,
+  type WinnerRecord,
 } from '#shared/types/festival'
 import { getDbPool, withTransaction } from './db'
-import { createInitialSeedData } from './seed-data'
+import {
+  BRANCH_DATA,
+  PUTRA_TEAM_NAMES,
+  PUTRI_TEAM_NAMES,
+  SEED_PARTICIPANTS,
+  buildSeedMembers,
+  createInitialSeedData,
+} from './seed-data'
 
 export const SCHEMA_STATEMENTS: string[] = [
   `CREATE TABLE IF NOT EXISTS branches (
@@ -78,6 +87,7 @@ export const SCHEMA_STATEMENTS: string[] = [
     payment_status VARCHAR(40) NOT NULL,
     registered_at VARCHAR(32) NOT NULL,
     review_note TEXT NOT NULL,
+    revision_points TEXT NULL,
     winner_rank TINYINT NULL,
     created_seq BIGINT AUTO_INCREMENT UNIQUE,
     UNIQUE KEY uq_reg_participant_comp (participant_id, competition_id),
@@ -160,12 +170,133 @@ export async function ensureSchema(pool: Pool): Promise<void> {
   await pool.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS email VARCHAR(160) NOT NULL DEFAULT ''`)
   await pool.query(`ALTER TABLE participants ADD COLUMN IF NOT EXISTS pas_foto MEDIUMTEXT NULL`)
   await pool.query(`ALTER TABLE team_members ADD COLUMN IF NOT EXISTS pas_foto MEDIUMTEXT NULL`)
+  await pool.query(`ALTER TABLE registrations ADD COLUMN IF NOT EXISTS revision_points TEXT NULL`)
   await pool.query(`ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(160) NOT NULL DEFAULT ''`)
   await pool.query(`ALTER TABLE winners ADD COLUMN IF NOT EXISTS prize_amount INT NOT NULL DEFAULT 0`)
   await pool.query(`UPDATE branches SET description = 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.' WHERE id = 'b-cerdas-cermat' AND description LIKE '%anggota tim%'`)
   await pool.query(`UPDATE users SET display_name = 'Ayu Kartika Putri' WHERE id = 'u-peserta' AND display_name = ''`)
   await pool.query(`UPDATE users SET display_name = 'Komite Menangin!' WHERE id = 'u-panitia' AND display_name = ''`)
   await pool.query(`UPDATE participants p INNER JOIN users u ON u.participant_id = p.id SET p.email = u.email WHERE p.email = ''`)
+
+  // One-time safe migration: align existing seeded demo registrations (r-seed-*) with official gender & team roster rules
+  const [migRows] = await pool.query<RowDataPacket[]>(
+    `SELECT setting_value FROM festival_settings WHERE setting_key = 'seed_roster_fix_v2' LIMIT 1`,
+  )
+  if (migRows[0]?.setting_value !== 'true') {
+    await migrateSeededRostersAndGenders(pool)
+  }
+}
+
+async function migrateSeededRostersAndGenders(pool: Pool): Promise<void> {
+  // Update team branch descriptions
+  for (const b of BRANCH_DATA) {
+    if (b.category === 'Olahraga Tim') {
+      await pool.query('UPDATE branches SET description = ? WHERE id = ?', [b.description, b.id])
+    }
+  }
+
+  // Ensure extended demo participants p-021..p-028 exist so Putra & Putri pools never cross over
+  for (const p of SEED_PARTICIPANTS) {
+    if (Number(p.id.replace('p-', '')) >= 21) {
+      await pool.query(
+        `INSERT IGNORE INTO participants (id, nama_lengkap, asal_sekolah, no_whatsapp, email, jenis_kelamin, kategori)
+         VALUES (?, ?, ?, ?, ?, ?, ?)`,
+        [p.id, p.namaLengkap, p.asalSekolah, p.noWhatsapp, p.email || '', p.jenisKelamin, p.kategori],
+      )
+    }
+  }
+
+  const [participantRows] = await pool.query<RowDataPacket[]>(
+    'SELECT id, nama_lengkap, asal_sekolah, no_whatsapp, email, pas_foto, jenis_kelamin, kategori FROM participants',
+  )
+  const participantMap = new Map<string, ParticipantProfile>()
+  for (const row of participantRows) {
+    participantMap.set(String(row.id), {
+      id: String(row.id),
+      namaLengkap: String(row.nama_lengkap),
+      asalSekolah: String(row.asal_sekolah),
+      noWhatsapp: String(row.no_whatsapp),
+      email: String(row.email || ''),
+      pasFoto: row.pas_foto ? String(row.pas_foto) : '',
+      jenisKelamin: String(row.jenis_kelamin) as 'Putra' | 'Putri',
+      kategori: String(row.kategori) as 'Siswa' | 'Mahasiswa' | 'Umum',
+    })
+  }
+
+  const [compRows] = await pool.query<RowDataPacket[]>('SELECT id, name, division FROM competitions')
+  const compMap = new Map(compRows.map(r => [String(r.id), { id: String(r.id), name: String(r.name), division: String(r.division) as Division }]))
+
+  const [regRows] = await pool.query<RowDataPacket[]>(
+    `SELECT id, participant_id, competition_id, type, team_name FROM registrations`,
+  )
+  const usedByComp = new Map<string, Set<string>>()
+  for (const r of regRows) {
+    const cid = String(r.competition_id)
+    const set = usedByComp.get(cid) ?? new Set<string>()
+    set.add(String(r.participant_id))
+    usedByComp.set(cid, set)
+  }
+
+  const seedDemoPool = [...participantMap.values()].filter(p => p.id.startsWith('p-') && p.id !== 'p-001')
+  const putraPool = seedDemoPool.filter(p => p.jenisKelamin === 'Putra')
+  const putriPool = seedDemoPool.filter(p => p.jenisKelamin === 'Putri')
+
+  let teamCounter = 0
+  for (const r of regRows) {
+    const regId = String(r.id)
+    if (!regId.startsWith('r-seed-')) continue
+    const compId = String(r.competition_id)
+    const comp = compMap.get(compId)
+    if (!comp) continue
+
+    const requiredGender = getCompetitionGender(comp)
+    let participantId = String(r.participant_id)
+    let participant = participantMap.get(participantId)
+
+    if (requiredGender && participant && participant.jenisKelamin !== requiredGender) {
+      const usedSet = usedByComp.get(compId) ?? new Set<string>()
+      const candidates = requiredGender === 'Putra' ? putraPool : putriPool
+      const replacement = candidates.find(c => !usedSet.has(c.id))
+      if (replacement) {
+        usedSet.delete(participantId)
+        usedSet.add(replacement.id)
+        usedByComp.set(compId, usedSet)
+        participantId = replacement.id
+        participant = replacement
+        await pool.query('UPDATE registrations SET participant_id = ? WHERE id = ?', [participantId, regId])
+      }
+    }
+
+    if (String(r.type) === 'team' && participant) {
+      const rule = getTeamRosterRule(compId)
+      const [memberCountRows] = await pool.query<RowDataPacket[]>(
+        'SELECT COUNT(*) AS cnt FROM team_members WHERE registration_id = ?',
+        [regId],
+      )
+      const currentCnt = Number(memberCountRows[0]?.cnt ?? 0)
+      const names = requiredGender === 'Putri' ? PUTRI_TEAM_NAMES : PUTRA_TEAM_NAMES
+      const teamName = `${names[teamCounter % names.length]} ${(teamCounter % 13) + 1}`
+      const newMembers = buildSeedMembers(regId, participant, compId, teamCounter)
+      teamCounter++
+
+      if (currentCnt < rule.minPlayers || currentCnt > rule.maxPlayers || requiredGender !== null) {
+        await pool.query('UPDATE registrations SET team_name = ? WHERE id = ?', [teamName, regId])
+        await pool.query('DELETE FROM team_members WHERE registration_id = ?', [regId])
+        for (const [idx, m] of newMembers.entries()) {
+          await pool.query(
+            `INSERT INTO team_members (id, registration_id, nama_lengkap, asal_sekolah, no_whatsapp, posisi, pas_foto, sort_order)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+            [m.id, regId, m.namaLengkap, m.asalSekolah, m.noWhatsapp, m.posisi, m.pasFoto || null, idx + 1],
+          )
+        }
+      }
+    }
+  }
+
+  await pool.query(
+    `INSERT INTO festival_settings (setting_key, setting_value) VALUES ('seed_roster_fix_v2', 'true')
+     ON DUPLICATE KEY UPDATE setting_value = 'true'`,
+  )
 }
 
 export async function insertSeedData(conn: PoolConnection): Promise<void> {
@@ -313,7 +444,7 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
     pool.query<RowDataPacket[]>('SELECT id, name, category, date, start_time, end_time, description, accent FROM branches ORDER BY sort_order ASC, date ASC'),
     pool.query<RowDataPacket[]>('SELECT id, branch_id, name, category, division, fee, max_quota FROM competitions ORDER BY sort_order ASC, id ASC'),
     pool.query<RowDataPacket[]>(`SELECT p.id, p.nama_lengkap, p.asal_sekolah, p.no_whatsapp, COALESCE(NULLIF(p.email, ''), u.email, '') AS email, p.pas_foto, p.jenis_kelamin, p.kategori FROM participants p LEFT JOIN users u ON u.participant_id = p.id ORDER BY p.id ASC`),
-    pool.query<RowDataPacket[]>('SELECT id, participant_id, competition_id, type, team_name, payment_status, registered_at, review_note, winner_rank FROM registrations ORDER BY created_seq ASC'),
+    pool.query<RowDataPacket[]>('SELECT id, participant_id, competition_id, type, team_name, payment_status, registered_at, review_note, revision_points, winner_rank FROM registrations ORDER BY created_seq ASC'),
     pool.query<RowDataPacket[]>('SELECT id, registration_id, nama_lengkap, asal_sekolah, no_whatsapp, posisi, pas_foto FROM team_members ORDER BY sort_order ASC, id ASC'),
     pool.query<RowDataPacket[]>('SELECT id, registration_id, kind, name, data_url, captured_at, source, size_bytes FROM documents ORDER BY created_seq ASC'),
     pool.query<RowDataPacket[]>('SELECT competition_id, winner_rank, registration_id, prize_amount FROM winners ORDER BY competition_id ASC, winner_rank ASC'),
@@ -392,6 +523,17 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
 
   const registrations: Registration[] = registrationRows.map(row => {
     const id = String(row.id)
+    let revisionPoints: string[] = []
+    if (row.revision_points) {
+      try {
+        const parsed = JSON.parse(String(row.revision_points))
+        if (Array.isArray(parsed)) {
+          revisionPoints = parsed.map(item => String(item).trim()).filter(Boolean)
+        }
+      } catch {
+        revisionPoints = []
+      }
+    }
     return {
       id,
       participantId: String(row.participant_id),
@@ -404,6 +546,7 @@ export async function loadFestivalData(): Promise<FestivalDataPayload> {
       supportingDocs: supportingByReg.get(id) ?? [],
       registeredAt: String(row.registered_at),
       reviewNote: String(row.review_note),
+      revisionPoints,
       winnerRank: row.winner_rank === null ? null : (Number(row.winner_rank) as 1 | 2 | 3),
     }
   })

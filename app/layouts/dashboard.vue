@@ -148,6 +148,7 @@ const sectionLinks = computed<Array<{ label: string; to: string; highlight?: boo
   if (store.session.value.role === 'panitia' || route.path.startsWith('/panitia')) {
     return [
       { label: 'Pendaftaran', to: '/panitia#pendaftaran' },
+      { label: 'Akun Pendaftar', to: '/panitia#akun-peserta' },
       { label: 'Jadwal & Kuota', to: '/panitia#jadwal-kuota' },
       { label: 'Pemenang', to: '/panitia#pemenang-panitia' },
       { label: 'Notifikasi', to: '/panitia#notifikasi-panitia' },

@@ -1,6 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import type { RowDataPacket } from 'mysql2/promise'
-import type { Registration, TeamMember } from '#shared/types/festival'
+import { getTeamRosterRule, type Registration, type TeamMember } from '#shared/types/festival'
 import { withTransaction } from '../../utils/db'
 import { isDbConnectionError, readFallbackDb, writeFallbackDb } from '../../utils/fallback-store'
 import { ensureDatabaseReady, stampNow } from '../../utils/schema'
@@ -25,15 +25,22 @@ export default defineEventHandler(async (event) => {
     return { ok: false, message: 'Data peserta atau cabang lomba tidak lengkap.' }
   }
   if (type === 'team') {
-    if (!teamName || members.length < 5) {
-      return { ok: false, message: 'Tim harus memiliki nama dan minimal 5 anggota.' }
+    const rule = getTeamRosterRule(competitionId)
+    if (!teamName) {
+      return { ok: false, message: 'Nama tim wajib diisi.' }
+    }
+    if (members.length < rule.minPlayers || members.length > rule.maxPlayers) {
+      return {
+        ok: false,
+        message: `Jumlah pemain harus ${rule.minPlayers}–${rule.maxPlayers} orang (${rule.starters} inti + ${rule.requiredReserves} cadangan wajib, maks. ${rule.requiredReserves + rule.optionalReserves} cadangan).`,
+      }
     }
     for (const [idx, member] of members.entries()) {
       if (!String(member.namaLengkap || '').trim() || !String(member.asalSekolah || '').trim() || !String(member.noWhatsapp || '').trim() || !String(member.posisi || '').trim()) {
-        return { ok: false, message: `Lengkapi data diri Anggota ${idx + 1} (nama, posisi, asal sekolah, dan no. WhatsApp).` }
+        return { ok: false, message: `Lengkapi data diri Pemain #${idx + 1} (nama, posisi, asal sekolah, dan no. WhatsApp).` }
       }
       if (!String(member.pasFoto || '').trim()) {
-        return { ok: false, message: `Wajib mengunggah pas foto untuk Anggota ${idx + 1} (${String(member.namaLengkap).trim()}).` }
+        return { ok: false, message: `Wajib mengunggah pas foto untuk Pemain #${idx + 1} (${String(member.namaLengkap).trim()}).` }
       }
     }
   }
@@ -75,8 +82,8 @@ export default defineEventHandler(async (event) => {
       const registeredAt = stampNow()
 
       await conn.execute(
-        `INSERT INTO registrations (id, participant_id, competition_id, type, team_name, payment_status, registered_at, review_note, winner_rank)
-         VALUES (?, ?, ?, ?, ?, 'Belum Bayar', ?, '', NULL)`,
+        `INSERT INTO registrations (id, participant_id, competition_id, type, team_name, payment_status, registered_at, review_note, revision_points, winner_rank)
+         VALUES (?, ?, ?, ?, ?, 'Belum Bayar', ?, '', '[]', NULL)`,
         [regId, participantId, competitionId, type, type === 'team' ? teamName : '', registeredAt],
       )
 
@@ -112,6 +119,7 @@ export default defineEventHandler(async (event) => {
         supportingDocs: [],
         registeredAt,
         reviewNote: '',
+        revisionPoints: [],
         winnerRank: null,
       }
 
@@ -156,6 +164,7 @@ export default defineEventHandler(async (event) => {
       supportingDocs: [],
       registeredAt: stampNow(),
       reviewNote: '',
+      revisionPoints: [],
       winnerRank: null,
     }
     fb.registrations.push(registration)

@@ -68,14 +68,80 @@
                 </div>
               </div>
 
+              <div class="border-[3px] border-ink bg-paper-deep p-3.5 text-xs">
+                <div class="mb-2 flex items-center justify-between gap-2">
+                  <span class="font-black uppercase tracking-wider text-merah">Poin Revisi Berkas / Data Pendaftar</span>
+                  <span v-if="revisionPoints.length" class="bg-merah px-1.5 py-0.5 text-[10px] font-black text-paper">
+                    {{ revisionPoints.length }} poin
+                  </span>
+                </div>
+                <p class="mb-2 text-[11px] leading-snug text-muted">
+                  Pilih poin revisi cepat atau tambahkan poin kustom jika berkas/data pendaftar keliru atau belum lengkap.
+                </p>
+
+                <div class="max-h-36 space-y-1.5 overflow-y-auto pr-1">
+                  <label
+                    v-for="preset in availablePresets"
+                    :key="preset"
+                    class="flex cursor-pointer items-start gap-2 border border-ink/25 bg-paper px-2 py-1.5 hover:border-ink"
+                  >
+                    <input
+                      type="checkbox"
+                      class="mt-0.5 h-3.5 w-3.5 shrink-0 accent-merah"
+                      :checked="revisionPoints.includes(preset)"
+                      @change="togglePreset(preset)"
+                    >
+                    <span class="leading-snug font-semibold text-ink">{{ preset }}</span>
+                  </label>
+                </div>
+
+                <div class="mt-2.5 flex gap-1.5">
+                  <input
+                    v-model="customPoint"
+                    type="text"
+                    placeholder="Tambah poin revisi khusus..."
+                    class="min-w-0 flex-1 border-2 border-ink bg-paper px-2.5 py-1.5 text-xs font-semibold outline-none focus:bg-kuning/10"
+                    @keydown.enter.prevent="addCustomPoint"
+                  >
+                  <button
+                    type="button"
+                    class="shrink-0 border-2 border-ink bg-kuning px-2.5 py-1.5 text-[10px] font-black uppercase text-ink hover:bg-kuning/80"
+                    @click="addCustomPoint"
+                  >
+                    + Tambah
+                  </button>
+                </div>
+
+                <div v-if="revisionPoints.length > 0" class="mt-2.5 space-y-1 border-t border-dashed border-ink/25 pt-2">
+                  <div class="text-[10px] font-black uppercase tracking-wider text-muted">Daftar Poin Revisi Aktif:</div>
+                  <div
+                    v-for="(pt, idx) in revisionPoints"
+                    :key="`${idx}-${pt}`"
+                    class="flex items-start justify-between gap-2 border border-merah/50 bg-pink/20 px-2 py-1 text-[11px]"
+                  >
+                    <span class="font-semibold text-ink">{{ idx + 1 }}. {{ pt }}</span>
+                    <button
+                      type="button"
+                      class="shrink-0 font-black text-merah hover:underline"
+                      title="Hapus poin revisi"
+                      @click="removePoint(idx)"
+                    >
+                      ×
+                    </button>
+                  </div>
+                </div>
+              </div>
+
               <label class="block">
-                <span class="mb-1 block text-xs font-black uppercase tracking-wider">Catatan Panitia</span>
-                <textarea v-model="note" rows="4" class="w-full border-[3px] border-ink px-3 py-2 text-sm outline-none focus:bg-kuning/10" placeholder="Contoh: Nominal sesuai, nama pengirim jelas. / Foto buram, mohon unggah ulang."></textarea>
+                <span class="mb-1 block text-xs font-black uppercase tracking-wider">Catatan Tambahan Panitia</span>
+                <textarea v-model="note" rows="3" class="w-full border-[3px] border-ink px-3 py-2 text-sm outline-none focus:bg-kuning/10" placeholder="Contoh: Nominal sesuai, nama pengirim jelas. / Mohon lengkapi berkas maksimal H-2."></textarea>
               </label>
 
               <div class="grid gap-2">
                 <button type="button" class="pressable ink-shadow border-[3px] border-ink bg-hijau px-4 py-2.5 text-sm font-black uppercase text-paper" @click="setStatus('Lunas')">Terverifikasi / Lunas</button>
-                <button type="button" class="pressable border-[3px] border-ink bg-kuning px-4 py-2.5 text-sm font-black uppercase text-ink" @click="setStatus('Perlu Diperbaiki')">Perlu Diperbaiki</button>
+                <button type="button" class="pressable border-[3px] border-ink bg-kuning px-4 py-2.5 text-sm font-black uppercase text-ink" @click="setStatus('Perlu Diperbaiki')">
+                  Kirim Poin Revisi (Perlu Diperbaiki)
+                </button>
                 <button type="button" class="pressable border-[3px] border-ink bg-merah px-4 py-2.5 text-sm font-black uppercase text-paper" @click="setStatus('Ditolak')">Tolak Bukti</button>
               </div>
             </div>
@@ -88,7 +154,7 @@
                 <h3 class="poster-title text-2xl">Data Diri Keseluruhan Pemain Tim</h3>
               </div>
               <span class="border-2 border-ink bg-kuning px-2.5 py-1 text-xs font-black uppercase text-ink">
-                Tim: {{ registration.teamName || '-' }} · {{ registration.members.length }} Pemain
+                Tim: {{ registration.teamName || '-' }} · {{ teamBreakdown }}
               </span>
             </div>
 
@@ -115,9 +181,15 @@
                   </div>
                 </div>
                 <div class="min-w-0 flex-1 space-y-1">
-                  <div class="flex flex-wrap items-center gap-1.5">
+                  <div class="flex flex-wrap items-center gap-1">
                     <span class="bg-ink px-1.5 py-0.5 text-[9px] font-black uppercase text-kuning">#{{ idx + 1 }}</span>
-                    <span v-if="member.posisi" class="border border-ink/40 bg-kuning/30 px-1.5 py-0.5 text-[9px] font-black uppercase text-ink">{{ member.posisi }}</span>
+                    <span
+                      class="px-1.5 py-0.5 text-[9px] font-black uppercase"
+                      :class="isReserveMember(member, idx, registration.competitionId) ? 'border border-ink bg-kuning text-ink' : 'bg-biru text-paper'"
+                    >
+                      {{ isReserveMember(member, idx, registration.competitionId) ? 'Cadangan' : 'Inti' }}
+                    </span>
+                    <span v-if="member.posisi" class="truncate border border-ink/40 bg-paper-deep px-1.5 py-0.5 text-[9px] font-bold text-ink">{{ member.posisi }}</span>
                   </div>
                   <div class="truncate text-sm font-black text-ink">{{ member.namaLengkap }}</div>
                   <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
@@ -134,24 +206,80 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import type { PaymentStatus, Registration } from '#shared/types/festival'
+import { isReserveMember, type PaymentStatus, type Registration } from '#shared/types/festival'
 
 const props = defineProps<{ open: boolean; registration: Registration | null }>()
 const emit = defineEmits<{ close: [] }>()
 
 const store = useFestivalStore()
 const note = ref('')
+const revisionPoints = ref<string[]>([])
+const customPoint = ref('')
+
+const BASE_PRESETS = [
+  'Bukti transfer pembayaran belum diunggah',
+  'Foto bukti transfer buram / terpotong / tidak terbaca',
+  'Nominal transfer tidak sesuai biaya pendaftaran cabang',
+  'Pas foto pemilik akun belum sesuai (rasio 3×4 / wajah tidak jelas)',
+  'Data diri profil (nama/sekolah/WA/email) keliru atau belum lengkap',
+  'Dokumen pendukung belum dilampirkan',
+]
+
+const TEAM_PRESETS = [
+  'Data anggota tim (inti / cadangan) belum lengkap atau belum sesuai aturan jumlah pemain',
+  'Pas foto salah satu atau beberapa anggota tim belum jelas / tidak sesuai',
+]
 
 const participant = computed(() => props.registration ? store.state.value.participants.find(p => p.id === props.registration!.participantId) : null)
 const competition = computed(() => props.registration ? store.getCompetition(props.registration.competitionId) : null)
+const availablePresets = computed(() =>
+  props.registration?.type === 'team' ? [...BASE_PRESETS, ...TEAM_PRESETS] : BASE_PRESETS,
+)
+const teamBreakdown = computed(() => {
+  const reg = props.registration
+  if (!reg) return ''
+  const reserves = reg.members.filter((m, idx) => isReserveMember(m, idx, reg.competitionId)).length
+  const starters = reg.members.length - reserves
+  return `${starters} Inti · ${reserves} Cadangan (${reg.members.length} Pemain)`
+})
 
 watch(() => props.registration?.id, () => {
   note.value = props.registration?.reviewNote ?? ''
+  revisionPoints.value = Array.isArray(props.registration?.revisionPoints)
+    ? [...props.registration!.revisionPoints]
+    : []
+  customPoint.value = ''
 }, { immediate: true })
+
+function togglePreset(preset: string) {
+  if (revisionPoints.value.includes(preset)) {
+    revisionPoints.value = revisionPoints.value.filter(item => item !== preset)
+  } else {
+    revisionPoints.value = [...revisionPoints.value, preset]
+  }
+}
+
+function addCustomPoint() {
+  const clean = customPoint.value.trim()
+  if (!clean) return
+  if (!revisionPoints.value.includes(clean)) {
+    revisionPoints.value = [...revisionPoints.value, clean]
+  }
+  customPoint.value = ''
+}
+
+function removePoint(index: number) {
+  revisionPoints.value = revisionPoints.value.filter((_, idx) => idx !== index)
+}
 
 async function setStatus(status: PaymentStatus) {
   if (!props.registration) return
-  const result = await store.reviewProof(props.registration.id, status, note.value)
+  if (status === 'Perlu Diperbaiki' && revisionPoints.value.length === 0 && !note.value.trim()) {
+    store.toast('Pilih atau tambahkan minimal 1 poin revisi sebelum mengirim.', 'error')
+    return
+  }
+  const pointsToSend = status === 'Lunas' || status === 'Terverifikasi' ? [] : revisionPoints.value
+  const result = await store.reviewProof(props.registration.id, status, note.value, pointsToSend)
   store.toast(result.message, result.ok ? 'success' : 'error')
   if (result.ok) emit('close')
 }

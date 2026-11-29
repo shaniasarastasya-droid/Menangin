@@ -14,6 +14,7 @@ interface RegisterAccountBody {
   namaLengkap?: string
   asalSekolah?: string
   noWhatsapp?: string
+  pasFoto?: string
   jenisKelamin?: 'Putra' | 'Putri'
   kategori?: 'Siswa' | 'Mahasiswa' | 'Umum'
 }
@@ -31,6 +32,7 @@ export default defineEventHandler(async (event) => {
   const namaLengkap = String(body?.namaLengkap || '').trim()
   const asalSekolah = String(body?.asalSekolah || '').trim()
   const noWhatsapp = String(body?.noWhatsapp || '').trim()
+  const pasFoto = String(body?.pasFoto || '').trim()
   const jenisKelamin: 'Putra' | 'Putri' = body?.jenisKelamin === 'Putra' ? 'Putra' : 'Putri'
   const kategori: 'Siswa' | 'Mahasiswa' | 'Umum' =
     body?.kategori === 'Mahasiswa' || body?.kategori === 'Umum' ? body.kategori : 'Siswa'
@@ -64,11 +66,11 @@ export default defineEventHandler(async (event) => {
 
       if (role === 'peserta') {
         participantId = `p-${randomUUID().slice(0, 8)}`
-        participant = { id: participantId, namaLengkap, asalSekolah, noWhatsapp, email, jenisKelamin, kategori }
+        participant = { id: participantId, namaLengkap, asalSekolah, noWhatsapp, email, pasFoto, jenisKelamin, kategori }
         await conn.execute(
-          `INSERT INTO participants (id, nama_lengkap, asal_sekolah, no_whatsapp, email, jenis_kelamin, kategori)
-           VALUES (?, ?, ?, ?, ?, ?, ?)`,
-          [participant.id, participant.namaLengkap, participant.asalSekolah, participant.noWhatsapp, email, participant.jenisKelamin, participant.kategori],
+          `INSERT INTO participants (id, nama_lengkap, asal_sekolah, no_whatsapp, email, pas_foto, jenis_kelamin, kategori)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+          [participant.id, participant.namaLengkap, participant.asalSekolah, participant.noWhatsapp, email, pasFoto || null, participant.jenisKelamin, participant.kategori],
         )
       }
 
@@ -102,7 +104,7 @@ export default defineEventHandler(async (event) => {
     let participant: ParticipantProfile | null = null
     if (role === 'peserta') {
       participantId = `p-${randomUUID().slice(0, 8)}`
-      participant = { id: participantId, namaLengkap, asalSekolah, noWhatsapp, email, jenisKelamin, kategori }
+      participant = { id: participantId, namaLengkap, asalSekolah, noWhatsapp, email, pasFoto, jenisKelamin, kategori }
       fb.participants.push(participant)
     }
 

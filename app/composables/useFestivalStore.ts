@@ -56,6 +56,7 @@ export interface RegisterAccountInput {
   namaLengkap: string
   asalSekolah: string
   noWhatsapp: string
+  pasFoto?: string
   jenisKelamin: 'Putra' | 'Putri'
   kategori: 'Siswa' | 'Mahasiswa' | 'Umum'
 }
@@ -239,18 +240,44 @@ export const useFestivalStore = () => {
     const participant = currentParticipant.value
     if (!participant) return { ok: false, message: 'Peserta tidak ditemukan.' }
     try {
-      const res = await $fetch<ActionResult & { participant?: ParticipantProfile }>(`/api/participants/${participant.id}`, {
+      const res = await $fetch<ActionResult & { participant?: ParticipantProfile; session?: Session }>(`/api/participants/${participant.id}`, {
         method: 'PATCH',
         body: input,
       })
       if (res.ok && res.participant) {
         Object.assign(participant, res.participant)
       }
+      if (res.ok && res.session) {
+        state.value.session = res.session
+      }
       toast(res.message, res.ok ? 'success' : 'error')
       return { ok: res.ok, message: res.message }
     } catch {
       toast('Gagal menyimpan profil ke database.', 'error')
       return { ok: false, message: 'Gagal menyimpan profil ke database.' }
+    }
+  }
+
+  async function deleteParticipantAccount(participantId: string): Promise<ActionResult & { deletedSelf?: boolean }> {
+    try {
+      const res = await $fetch<ActionResult & { deletedSelf?: boolean }>(`/api/participants/${participantId}`, {
+        method: 'DELETE',
+      })
+      if (res.ok) {
+        const regIds = new Set(
+          state.value.registrations.filter(r => r.participantId === participantId).map(r => r.id),
+        )
+        state.value.participants = state.value.participants.filter(p => p.id !== participantId)
+        state.value.registrations = state.value.registrations.filter(r => r.participantId !== participantId)
+        state.value.winners = state.value.winners.filter(w => !regIds.has(w.registrationId))
+        state.value.notifications = state.value.notifications.filter(n => n.participantId !== participantId)
+        if (res.deletedSelf || state.value.session.participantId === participantId) {
+          state.value.session = { role: null, email: '', participantId: null, displayName: '' }
+        }
+      }
+      return res
+    } catch {
+      return { ok: false, message: 'Gagal menghapus akun peserta dari database.' }
     }
   }
 
@@ -299,17 +326,31 @@ export const useFestivalStore = () => {
     }
   }
 
-  async function reviewProof(registrationId: string, status: PaymentStatus, note: string): Promise<ActionResult> {
+  async function reviewProof(
+    registrationId: string,
+    status: PaymentStatus,
+    note: string,
+    revisionPoints: string[] = [],
+  ): Promise<ActionResult> {
     try {
-      const res = await $fetch<ActionResult & { status?: PaymentStatus; note?: string }>(`/api/registrations/${registrationId}/review`, {
+      const res = await $fetch<ActionResult & {
+        status?: PaymentStatus
+        note?: string
+        revisionPoints?: string[]
+        notification?: NotificationItem
+      }>(`/api/registrations/${registrationId}/review`, {
         method: 'PATCH',
-        body: { status, note },
+        body: { status, note, revisionPoints },
       })
       if (res.ok) {
         const registration = getRegistration(registrationId)
         if (registration) {
           registration.paymentStatus = res.status ?? status
           registration.reviewNote = res.note ?? note.trim()
+          registration.revisionPoints = res.revisionPoints ?? (status === 'Lunas' || status === 'Terverifikasi' ? [] : revisionPoints)
+        }
+        if (res.notification) {
+          state.value.notifications.push(res.notification)
         }
       }
       return { ok: res.ok, message: res.message }
@@ -544,6 +585,7 @@ export const useFestivalStore = () => {
     registerAccount,
     logout,
     updateProfile,
+    deleteParticipantAccount,
     register,
     saveProof,
     reviewProof,

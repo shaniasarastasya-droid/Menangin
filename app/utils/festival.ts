@@ -44,5 +44,8 @@ export function paymentTone(status: PaymentStatus): string {
 }
 
 export function notificationTone(type: NotificationType): string {
-  return type === 'Stand By Pembagian Trophy' ? 'bg-merah text-paper' : type === 'Pelunasan Pembayaran' ? 'bg-kuning text-ink' : 'bg-biru text-paper'
+  if (type === 'Stand By Pembagian Trophy') return 'bg-merah text-paper'
+  if (type === 'Revisi Berkas') return 'bg-pink text-ink border border-ink'
+  if (type === 'Pelunasan Pembayaran') return 'bg-kuning text-ink'
+  return 'bg-biru text-paper'
 }

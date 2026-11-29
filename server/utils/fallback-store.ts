@@ -1,15 +1,25 @@
 import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from 'node:fs'
 import { dirname, resolve } from 'node:path'
-import type {
-  Announcement,
-  Competition,
-  FestivalBranch,
-  NotificationItem,
-  ParticipantProfile,
-  Registration,
-  WinnerRecord,
+import {
+  getCompetitionGender,
+  getTeamRosterRule,
+  type Announcement,
+  type Competition,
+  type FestivalBranch,
+  type NotificationItem,
+  type ParticipantProfile,
+  type Registration,
+  type WinnerRecord,
 } from '#shared/types/festival'
-import { createInitialSeedData, type SeedUser } from './seed-data'
+import {
+  BRANCH_DATA,
+  PUTRA_TEAM_NAMES,
+  PUTRI_TEAM_NAMES,
+  SEED_PARTICIPANTS,
+  buildSeedMembers,
+  createInitialSeedData,
+  type SeedUser,
+} from './seed-data'
 
 export interface FallbackDbData {
   branches: FestivalBranch[]
@@ -51,12 +61,85 @@ export function readFallbackDb(): FallbackDbData {
             w.prizeAmount = 0
           }
         }
+        for (const r of parsed.registrations ?? []) {
+          if (!Array.isArray(r.revisionPoints)) {
+            r.revisionPoints = []
+          }
+        }
         if (!parsed.settings || typeof parsed.settings.certificateClaimEnabled !== 'boolean') {
           parsed.settings = { certificateClaimEnabled: false }
         }
         const ccBranch = parsed.branches.find(b => b.id === 'b-cerdas-cermat')
         if (ccBranch && ccBranch.description.toLowerCase().includes('anggota tim')) {
           ccBranch.description = 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.'
+        }
+
+        // Repair existing seeded demo registrations (r-seed-*) for gender matching & official team roster rules
+        let mutated = false
+        for (const b of BRANCH_DATA) {
+          if (b.category === 'Olahraga Tim') {
+            const existingBranch = parsed.branches.find(item => item.id === b.id)
+            if (existingBranch && existingBranch.description !== b.description) {
+              existingBranch.description = b.description
+              mutated = true
+            }
+          }
+        }
+        for (const sp of SEED_PARTICIPANTS) {
+          if (Number(sp.id.replace('p-', '')) >= 21 && !parsed.participants.some(p => p.id === sp.id)) {
+            parsed.participants.push({ ...sp })
+            mutated = true
+          }
+        }
+        const participantMap = new Map(parsed.participants.map(p => [p.id, p]))
+        const compMap = new Map(parsed.competitions.map(c => [c.id, c]))
+        const usedByComp = new Map<string, Set<string>>()
+        for (const r of parsed.registrations) {
+          const set = usedByComp.get(r.competitionId) ?? new Set<string>()
+          set.add(r.participantId)
+          usedByComp.set(r.competitionId, set)
+        }
+        const seedDemoPool = parsed.participants.filter(p => p.id.startsWith('p-') && p.id !== 'p-001')
+        const putraPool = seedDemoPool.filter(p => p.jenisKelamin === 'Putra')
+        const putriPool = seedDemoPool.filter(p => p.jenisKelamin === 'Putri')
+        let teamIdx = 0
+        for (const r of parsed.registrations) {
+          if (!r.id.startsWith('r-seed-')) continue
+          const comp = compMap.get(r.competitionId)
+          if (!comp) continue
+          const requiredGender = getCompetitionGender(comp)
+          let person = participantMap.get(r.participantId)
+          if (requiredGender && person && person.jenisKelamin !== requiredGender) {
+            const usedSet = usedByComp.get(r.competitionId) ?? new Set<string>()
+            const candidates = requiredGender === 'Putra' ? putraPool : putriPool
+            const replacement = candidates.find(c => !usedSet.has(c.id))
+            if (replacement) {
+              usedSet.delete(r.participantId)
+              usedSet.add(replacement.id)
+              usedByComp.set(r.competitionId, usedSet)
+              r.participantId = replacement.id
+              person = replacement
+              mutated = true
+            }
+          }
+          if (r.type === 'team' && person) {
+            const rule = getTeamRosterRule(r.competitionId)
+            const hasMixedLegacyMember = r.members.some(m =>
+              (requiredGender === 'Putra' && (m.namaLengkap === 'Dewi Anggraini' || m.namaLengkap === 'Gita Safitri'))
+              || (requiredGender === 'Putri' && (m.namaLengkap === 'Rizky Ananda' || m.namaLengkap === 'Hanif Maulana')),
+            )
+            if (r.members.length < rule.minPlayers || r.members.length > rule.maxPlayers || hasMixedLegacyMember) {
+              const names = requiredGender === 'Putri' ? PUTRI_TEAM_NAMES : PUTRA_TEAM_NAMES
+              r.teamName = `${names[teamIdx % names.length]} ${(teamIdx % 13) + 1}`
+              r.members = buildSeedMembers(r.id, person, r.competitionId, teamIdx)
+              mutated = true
+            }
+            teamIdx++
+          }
+        }
+        if (mutated) {
+          writeFallbackDb(parsed)
+          return parsed
         }
         memoryStore = parsed
         lastMtimeMs = mtimeMs

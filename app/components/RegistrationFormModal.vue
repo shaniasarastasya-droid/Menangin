@@ -52,6 +52,12 @@
                 <div><dt class="text-[10px] font-black uppercase tracking-wider text-muted">Kuota</dt><dd class="font-bold">{{ selected.filled }}/{{ selected.maxQuota }} <span class="font-normal text-muted">({{ selected.remaining }} sisa)</span></dd></div>
               </dl>
               <p class="mt-3 text-xs leading-relaxed text-muted">{{ selected.branch.description }}</p>
+              <div v-if="selected.type === 'team' && rosterRule" class="mt-2.5 border-2 border-ink bg-kuning/30 px-2.5 py-2 text-[11px] font-bold text-ink">
+                <span class="font-black uppercase text-merah">Aturan Pemain:</span> {{ rosterRule.summary }}
+              </div>
+              <div v-if="genderMismatch" class="mt-2.5 border-2 border-merah bg-merah/10 px-2.5 py-2 text-[11px] font-semibold text-merah">
+                Perhatian: Cabang ini khusus kategori <strong>{{ selectedGender }}</strong>, sedangkan profilmu saat ini tercatat <strong>{{ participant?.jenisKelamin }}</strong>.
+              </div>
               <div class="mt-3 h-3 overflow-hidden border-2 border-ink bg-paper">
                 <div class="h-full bg-merah" :style="{ width: `${Math.min(100, (selected.filled / selected.maxQuota) * 100)}%` }" />
               </div>
@@ -66,28 +72,42 @@
           </div>
 
           <div class="space-y-4">
-            <div v-if="selected?.type === 'team'" class="border-[3px] border-ink bg-paper p-4">
-              <div class="mb-3 flex items-center justify-between gap-3">
+            <div v-if="selected?.type === 'team' && rosterRule" class="border-[3px] border-ink bg-paper p-4">
+              <div class="mb-3 flex flex-wrap items-start justify-between gap-2">
                 <div>
-                  <h3 class="text-sm font-black uppercase tracking-wider">Roster Anggota Tim</h3>
-                  <p class="text-xs text-muted">Minimal 5 anggota. Lengkapi data diri &amp; unggah pas foto (3×4) tiap anggota.</p>
+                  <h3 class="text-sm font-black uppercase tracking-wider">Roster Pemain Tim ({{ selected.name }})</h3>
+                  <p class="text-xs text-muted">
+                    <strong>{{ rosterRule.starters }} Pemain Inti</strong> + <strong>{{ rosterRule.requiredReserves }} Cadangan Wajib</strong> + <strong>{{ rosterRule.optionalReserves }} Cadangan Opsional</strong> ({{ rosterRule.minPlayers }}–{{ rosterRule.maxPlayers }} pemain). Lengkapi data &amp; pas foto (3×4) tiap pemain.
+                  </p>
                 </div>
-                <button type="button" class="pressable border-2 border-ink bg-kuning px-3 py-1.5 text-xs font-black uppercase" @click="addMember">+ Anggota</button>
+                <span class="shrink-0 border-2 border-ink bg-kuning px-2 py-1 text-[10px] font-black uppercase text-ink">
+                  {{ filledMemberCount }}/{{ rosterRule.maxPlayers }} terisi (min {{ rosterRule.minPlayers }})
+                </span>
               </div>
 
               <div class="max-h-[26rem] space-y-3 overflow-y-auto pr-1">
-                <div v-for="(member, index) in members" :key="member.id" class="border-2 border-ink/25 bg-paper-deep p-3">
+                <div
+                  v-for="(member, index) in members"
+                  :key="member.id"
+                  class="border-2 p-3"
+                  :class="member.optional ? 'border-dashed border-ink/40 bg-paper' : member.slotType === 'cadangan' ? 'border-ink/40 bg-kuning/10' : 'border-ink/25 bg-paper-deep'"
+                >
                   <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
-                    <div class="flex items-center gap-2">
-                      <span class="text-[11px] font-black uppercase text-ink">Anggota {{ index + 1 }}</span>
+                    <div class="flex flex-wrap items-center gap-1.5">
+                      <span class="text-[11px] font-black uppercase text-ink">{{ member.slotLabel }}</span>
+                      <span
+                        class="px-1.5 py-0.5 text-[9px] font-black uppercase"
+                        :class="member.slotType === 'inti' ? 'bg-biru text-paper' : member.optional ? 'border border-ink/40 bg-paper text-muted' : 'bg-kuning text-ink border border-ink'"
+                      >
+                        {{ member.slotType === 'inti' ? 'Inti · Wajib' : member.optional ? 'Cadangan · Opsional' : 'Cadangan · Wajib' }}
+                      </span>
                       <span
                         class="border border-ink/40 px-1.5 py-0.5 text-[9px] font-black uppercase"
-                        :class="member.pasFoto ? 'bg-hijau text-paper border-ink' : 'bg-merah/15 text-merah'"
+                        :class="member.pasFoto ? 'bg-hijau text-paper border-ink' : member.optional ? 'bg-paper-deep text-muted' : 'bg-merah/15 text-merah'"
                       >
-                        {{ member.pasFoto ? '✓ Foto Siap' : 'Pas Foto Wajib' }}
+                        {{ member.pasFoto ? '✓ Foto Siap' : member.optional ? 'Foto Opsional' : 'Pas Foto Wajib' }}
                       </span>
                     </div>
-                    <button v-if="members.length > 1" type="button" class="text-[11px] font-bold text-merah underline" @click="removeMember(member.id)">Hapus</button>
                   </div>
 
                   <div class="flex flex-col gap-3 sm:flex-row">
@@ -96,7 +116,7 @@
                         <img
                           v-if="member.pasFoto"
                           :src="member.pasFoto"
-                          :alt="`Pas foto anggota ${index + 1}`"
+                          :alt="`Pas foto ${member.slotLabel}`"
                           class="h-full w-full object-cover"
                         >
                         <div v-else class="flex h-full w-full flex-col items-center justify-center p-1 text-center text-[9px] font-black uppercase leading-tight text-muted">
@@ -111,7 +131,7 @@
                     </div>
 
                     <div class="grid min-w-0 flex-1 gap-2 sm:grid-cols-2">
-                      <input v-model="member.namaLengkap" type="text" placeholder="Nama lengkap" class="border border-ink/40 bg-paper px-2 py-1.5 text-sm outline-none focus:border-ink">
+                      <input v-model="member.namaLengkap" type="text" :placeholder="member.optional ? 'Nama lengkap (opsional)' : 'Nama lengkap'" class="border border-ink/40 bg-paper px-2 py-1.5 text-sm outline-none focus:border-ink">
                       <input v-model="member.posisi" type="text" placeholder="Posisi/peran" class="border border-ink/40 bg-paper px-2 py-1.5 text-sm outline-none focus:border-ink">
                       <input v-model="member.asalSekolah" type="text" placeholder="Asal sekolah/instansi" class="border border-ink/40 bg-paper px-2 py-1.5 text-sm outline-none focus:border-ink sm:col-span-2">
                       <input v-model="member.noWhatsapp" type="text" placeholder="No. WhatsApp" class="border border-ink/40 bg-paper px-2 py-1.5 text-sm outline-none focus:border-ink sm:col-span-2">
@@ -163,8 +183,20 @@
 
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { MAX_QUOTA, type ParticipantProfile, type TeamMember } from '#shared/types/festival'
+import {
+  MAX_QUOTA,
+  getCompetitionGender,
+  getTeamRosterRule,
+  type ParticipantProfile,
+  type TeamMember,
+} from '#shared/types/festival'
 import { readAndCompressPasFoto } from '~/utils/photo'
+
+interface RosterSlot extends TeamMember {
+  slotType: 'inti' | 'cadangan'
+  optional: boolean
+  slotLabel: string
+}
 
 const props = defineProps<{ open: boolean; participant: ParticipantProfile | null }>()
 const emit = defineEmits<{ close: []; registered: [id: string] }>()
@@ -172,7 +204,7 @@ const emit = defineEmits<{ close: []; registered: [id: string] }>()
 const store = useFestivalStore()
 const selectedId = ref('')
 const teamName = ref('')
-const members = ref<TeamMember[]>([])
+const members = ref<RosterSlot[]>([])
 const error = ref('')
 
 const hasProfilePhoto = computed(() => Boolean(props.participant?.pasFoto))
@@ -188,17 +220,69 @@ const competitions = computed(() => store.state.value.competitions.map(competiti
 }))
 
 const selected = computed(() => competitions.value.find(competition => competition.id === selectedId.value))
+const rosterRule = computed(() => selected.value?.type === 'team' ? getTeamRosterRule(selected.value.id) : null)
+const selectedGender = computed(() => selected.value ? getCompetitionGender(selected.value) : null)
+const genderMismatch = computed(() =>
+  Boolean(selectedGender.value && props.participant?.jenisKelamin && selectedGender.value !== props.participant.jenisKelamin),
+)
+
+const filledMemberCount = computed(() =>
+  members.value.filter(m =>
+    m.namaLengkap.trim() && m.asalSekolah.trim() && m.noWhatsapp.trim() && m.posisi.trim() && (m.pasFoto ?? '').trim(),
+  ).length,
+)
 
 function seedMembers() {
   const base = props.participant
-  members.value = Array.from({ length: 6 }, (_, index) => ({
-    id: `tm-${index + 1}`,
-    namaLengkap: index === 0 ? base?.namaLengkap ?? '' : '',
-    asalSekolah: index === 0 ? base?.asalSekolah ?? '' : '',
-    noWhatsapp: index === 0 ? base?.noWhatsapp ?? '' : '',
-    posisi: index === 0 ? 'Kapten' : '',
-    pasFoto: index === 0 ? base?.pasFoto ?? '' : '',
-  }))
+  const comp = selected.value
+  const rule = comp ? getTeamRosterRule(comp.id) : getTeamRosterRule('default')
+  const slots: RosterSlot[] = []
+
+  for (let i = 0; i < rule.starters; i++) {
+    const pos = rule.starterPositions[i] ?? `Pemain Inti ${i + 1}`
+    slots.push({
+      id: `tm-inti-${i + 1}`,
+      slotType: 'inti',
+      optional: false,
+      slotLabel: i === 0 ? 'Pemain Inti 1 (Kapten)' : `Pemain Inti ${i + 1}`,
+      namaLengkap: i === 0 ? base?.namaLengkap ?? '' : '',
+      asalSekolah: i === 0 ? base?.asalSekolah ?? '' : '',
+      noWhatsapp: i === 0 ? base?.noWhatsapp ?? '' : '',
+      posisi: pos,
+      pasFoto: i === 0 ? base?.pasFoto ?? '' : '',
+    })
+  }
+
+  for (let r = 0; r < rule.requiredReserves; r++) {
+    slots.push({
+      id: `tm-cad-${r + 1}`,
+      slotType: 'cadangan',
+      optional: false,
+      slotLabel: `Cadangan ${r + 1}`,
+      namaLengkap: '',
+      asalSekolah: '',
+      noWhatsapp: '',
+      posisi: `Cadangan ${r + 1}`,
+      pasFoto: '',
+    })
+  }
+
+  for (let o = 0; o < rule.optionalReserves; o++) {
+    const idx = rule.requiredReserves + o + 1
+    slots.push({
+      id: `tm-cad-opt-${idx}`,
+      slotType: 'cadangan',
+      optional: true,
+      slotLabel: `Cadangan ${idx} (Opsional)`,
+      namaLengkap: '',
+      asalSekolah: '',
+      noWhatsapp: '',
+      posisi: `Cadangan ${idx}`,
+      pasFoto: '',
+    })
+  }
+
+  members.value = slots
   teamName.value = ''
   error.value = ''
 }
@@ -223,15 +307,7 @@ watch(selectedId, () => {
   if (selected.value?.type === 'team') seedMembers()
 })
 
-function addMember() {
-  members.value.push({ id: `tm-${Date.now()}-${members.value.length}`, namaLengkap: '', asalSekolah: '', noWhatsapp: '', posisi: '', pasFoto: '' })
-}
-
-function removeMember(id: string) {
-  members.value = members.value.filter(member => member.id !== id)
-}
-
-async function onMemberPhotoSelected(member: TeamMember, event: Event) {
+async function onMemberPhotoSelected(member: RosterSlot, event: Event) {
   const input = event.target as HTMLInputElement
   const file = input.files?.[0]
   input.value = ''
@@ -257,38 +333,49 @@ async function submit() {
   if (comp.registered) { error.value = 'Kamu sudah terdaftar di cabang ini.'; return }
   if (comp.full) { error.value = 'Kuota cabang ini sudah penuh (15/15).'; return }
 
-  const trimmedMembers = members.value.map((member, idx) => ({
-    index: idx + 1,
-    id: member.id,
-    namaLengkap: member.namaLengkap.trim(),
-    asalSekolah: member.asalSekolah.trim(),
-    noWhatsapp: member.noWhatsapp.trim(),
-    posisi: member.posisi.trim(),
-    pasFoto: (member.pasFoto ?? '').trim(),
-  }))
-
-  const activeMembers = trimmedMembers.filter(
-    member => member.namaLengkap || member.asalSekolah || member.noWhatsapp || member.posisi || member.pasFoto,
-  )
+  const cleanMembers: TeamMember[] = []
 
   if (comp.type === 'team') {
+    const rule = getTeamRosterRule(comp.id)
     if (!teamName.value.trim()) { error.value = 'Nama tim wajib diisi.'; return }
-    if (activeMembers.length < 5) { error.value = 'Minimal 5 anggota tim harus diisi lengkap beserta pas foto.'; return }
-    for (const member of activeMembers) {
-      if (!member.namaLengkap || !member.asalSekolah || !member.noWhatsapp || !member.posisi) {
-        error.value = `Data diri Anggota ${member.index} belum lengkap (nama, posisi, asal sekolah, dan no. WhatsApp wajib diisi).`
+
+    for (const slot of members.value) {
+      const namaLengkap = slot.namaLengkap.trim()
+      const asalSekolah = slot.asalSekolah.trim()
+      const noWhatsapp = slot.noWhatsapp.trim()
+      const posisi = slot.posisi.trim()
+      const pasFoto = (slot.pasFoto ?? '').trim()
+
+      const hasAnyPersonalInput = Boolean(namaLengkap || asalSekolah || noWhatsapp || pasFoto)
+
+      if (slot.optional && !hasAnyPersonalInput) {
+        continue
+      }
+
+      if (!namaLengkap || !asalSekolah || !noWhatsapp || !posisi) {
+        error.value = `Data diri ${slot.slotLabel} belum lengkap (nama, posisi, asal sekolah, dan no. WhatsApp wajib diisi).`
         return
       }
-      if (!member.pasFoto) {
-        error.value = `Pas foto untuk Anggota ${member.index} (${member.namaLengkap}) wajib diunggah.`
+      if (!pasFoto) {
+        error.value = `Pas foto untuk ${slot.slotLabel} (${namaLengkap}) wajib diunggah.`
         return
       }
+
+      cleanMembers.push({
+        id: slot.id,
+        namaLengkap,
+        asalSekolah,
+        noWhatsapp,
+        posisi,
+        pasFoto,
+      })
+    }
+
+    if (cleanMembers.length < rule.minPlayers || cleanMembers.length > rule.maxPlayers) {
+      error.value = `Jumlah pemain ${comp.name} harus ${rule.minPlayers}–${rule.maxPlayers} orang (${rule.starters} inti + ${rule.requiredReserves} cadangan wajib, maks. ${rule.requiredReserves + rule.optionalReserves} cadangan).`
+      return
     }
   }
-
-  const cleanMembers: TeamMember[] = comp.type === 'team'
-    ? activeMembers.map(({ index: _index, ...rest }) => rest)
-    : []
 
   const result = await store.register({
     participantId: props.participant.id,

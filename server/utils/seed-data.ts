@@ -2,6 +2,8 @@ import { randomBytes, scryptSync, timingSafeEqual } from 'node:crypto'
 import {
   DEMO_PASSWORD,
   MAX_QUOTA,
+  getCompetitionGender,
+  getTeamRosterRule,
   type Announcement,
   type Competition,
   type FestivalBranch,
@@ -43,10 +45,10 @@ export const BRANCH_DATA: FestivalBranch[] = [
   { id: 'b-sprint', name: 'Sprint 100m', category: 'Olahraga Individu', date: '2026-12-07', startTime: '07.00', endTime: '10.00', description: 'Putra dan Putri bertanding di hari yang sama, lintasan berbeda.', accent: 'yellow' },
   { id: 'b-renang', name: 'Renang 50m', category: 'Olahraga Individu', date: '2026-12-08', startTime: '08.00', endTime: '11.00', description: 'Gaya bebas, dua arah, satu kesempatan untuk finis tercepat.', accent: 'blue' },
   { id: 'b-badminton', name: 'Badminton', category: 'Olahraga Individu', date: '2026-12-09', startTime: '13.00', endTime: '17.00', description: 'Tunggal putra dan putri, sistem knockout dari babak pertama.', accent: 'green' },
-  { id: 'b-volley-putra', name: 'Volley Putra', category: 'Olahraga Tim', date: '2026-12-10', startTime: '08.00', endTime: '12.00', description: 'Tim putra, enam pemain lapangan dan dua cadangan.', accent: 'blue' },
-  { id: 'b-volley-putri', name: 'Volley Putri', category: 'Olahraga Tim', date: '2026-12-11', startTime: '08.00', endTime: '12.00', description: 'Tim putri, sistem set pendek dengan finale tie-break.', accent: 'pink' },
-  { id: 'b-basket-putra', name: 'Basket Putra', category: 'Olahraga Tim', date: '2026-12-12', startTime: '13.00', endTime: '17.00', description: 'Turnamen setengah lapangan dengan rotasi lengkap.', accent: 'red' },
-  { id: 'b-mini-soccer-putra', name: 'Mini Soccer Putra', category: 'Olahraga Tim', date: '2026-12-13', startTime: '15.00', endTime: '18.00', description: 'Lapangan sintetis, tikar dua belas menit per babak.', accent: 'green' },
+  { id: 'b-volley-putra', name: 'Volley Putra', category: 'Olahraga Tim', date: '2026-12-10', startTime: '08.00', endTime: '12.00', description: 'Tim putra, 6 pemain inti di lapangan + 2 cadangan wajib (maks. 3 cadangan).', accent: 'blue' },
+  { id: 'b-volley-putri', name: 'Volley Putri', category: 'Olahraga Tim', date: '2026-12-11', startTime: '08.00', endTime: '12.00', description: 'Tim putri, 6 pemain inti di lapangan + 2 cadangan wajib (maks. 3 cadangan).', accent: 'pink' },
+  { id: 'b-basket-putra', name: 'Basket Putra', category: 'Olahraga Tim', date: '2026-12-12', startTime: '13.00', endTime: '17.00', description: 'Tim putra, 5 pemain inti di lapangan + 2 cadangan wajib (maks. 3 cadangan).', accent: 'red' },
+  { id: 'b-mini-soccer-putra', name: 'Mini Soccer Putra', category: 'Olahraga Tim', date: '2026-12-13', startTime: '15.00', endTime: '18.00', description: 'Tim putra, 7 pemain inti (1 kiper & 6 pemain lapangan) + 2 cadangan wajib (maks. 3 cadangan).', accent: 'green' },
   { id: 'b-olimpiade', name: 'Olimpiade Sains & Logika', category: 'Akademik', date: '2026-12-14', startTime: '09.00', endTime: '12.00', description: 'Fisika, biologi, matematika, dan teka-teki logika.', accent: 'blue' },
   { id: 'b-cerdas-cermat', name: 'Cerdas Cermat', category: 'Akademik', date: '2026-12-15', startTime: '13.00', endTime: '16.00', description: 'Lomba individu adu cepat dan tepat—satu peserta, satu buzzer, banyak pertanyaan.', accent: 'yellow' },
   { id: 'b-karya-tulis', name: 'Karya Tulis Pelajar', category: 'Akademik', date: '2026-12-16', startTime: '09.00', endTime: '11.00', description: 'Esai ilmiah maksimal 2.000 kata, dikirim sebelum technical meeting.', accent: 'red' },
@@ -91,6 +93,14 @@ export const SEED_PARTICIPANTS: ParticipantProfile[] = [
   { id: 'p-018', namaLengkap: 'Ilham Saputra', asalSekolah: 'Universitas Diponegoro', noWhatsapp: '081234567818', email: 'ilham.saputra@example.com', jenisKelamin: 'Putra', kategori: 'Mahasiswa' },
   { id: 'p-019', namaLengkap: 'Mutiara Salsabila', asalSekolah: 'SMA Negeri 3 Palembang', noWhatsapp: '081234567819', email: 'mutiara.salsabila@example.com', jenisKelamin: 'Putri', kategori: 'Siswa' },
   { id: 'p-020', namaLengkap: 'Arif Hidayatullah', asalSekolah: 'SMA Negeri 1 Makassar', noWhatsapp: '081234567820', email: 'arif.hidayat@example.com', jenisKelamin: 'Putra', kategori: 'Siswa' },
+  { id: 'p-021', namaLengkap: 'Alya Ramadhani', asalSekolah: 'SMA Negeri 2 Bandung', noWhatsapp: '081234567821', email: 'alya.ramadhani@example.com', jenisKelamin: 'Putri', kategori: 'Siswa' },
+  { id: 'p-022', namaLengkap: 'Galih Pradipta', asalSekolah: 'Universitas Brawijaya', noWhatsapp: '081234567822', email: 'galih.pradipta@example.com', jenisKelamin: 'Putra', kategori: 'Mahasiswa' },
+  { id: 'p-023', namaLengkap: 'Nabila Azzahra', asalSekolah: 'SMA Negeri 1 Semarang', noWhatsapp: '081234567823', email: 'nabila.azzahra@example.com', jenisKelamin: 'Putri', kategori: 'Siswa' },
+  { id: 'p-024', namaLengkap: 'Daffa Maulana', asalSekolah: 'SMA Negeri 5 Surabaya', noWhatsapp: '081234567824', email: 'daffa.maulana@example.com', jenisKelamin: 'Putra', kategori: 'Siswa' },
+  { id: 'p-025', namaLengkap: 'Keisya Larasati', asalSekolah: 'Universitas Airlangga', noWhatsapp: '081234567825', email: 'keisya.larasati@example.com', jenisKelamin: 'Putri', kategori: 'Mahasiswa' },
+  { id: 'p-026', namaLengkap: 'Naufal Hakim', asalSekolah: 'SMA Negeri 3 Yogyakarta', noWhatsapp: '081234567826', email: 'naufal.hakim@example.com', jenisKelamin: 'Putra', kategori: 'Siswa' },
+  { id: 'p-027', namaLengkap: 'Salma Khairani', asalSekolah: 'SMA Negeri 4 Jakarta', noWhatsapp: '081234567827', email: 'salma.khairani@example.com', jenisKelamin: 'Putri', kategori: 'Siswa' },
+  { id: 'p-028', namaLengkap: 'Yoga Pratama', asalSekolah: 'SMK Negeri 2 Bandung', noWhatsapp: '081234567828', email: 'yoga.pratama@example.com', jenisKelamin: 'Putra', kategori: 'Siswa' },
 ]
 
 // Target jumlah terisi awal per cabang: ramai & bervariasi (9–13 dari 15), TIDAK ADA yang penuh (15/15)
@@ -112,20 +122,83 @@ const TARGET_FILLED: Record<string, number> = {
   'c-karya-tulis': 11,
 }
 
-const TEAM_NAMES = [
+export const PUTRA_TEAM_NAMES = [
   'Garuda Muda', 'Elang Nusantara', 'Rajawali Club', 'Bintang Timur', 'Satria Arena',
-  'Ksatria Jaya', 'Surya Perkasa', 'Srikandi Squad', 'Pegasus United', 'Cakrawala FC',
-  'Mutiara Tim', 'Nusantara Pride', 'Gema Juara', 'Laskar Muda',
+  'Ksatria Jaya', 'Surya Perkasa', 'Pegasus United', 'Cakrawala FC', 'Nusantara Pride',
+  'Gema Juara', 'Laskar Muda', 'Harimau Utara', 'Garda Sakti',
 ]
 
-function buildSeedMembers(prefix: string, captain: ParticipantProfile): TeamMember[] {
-  return [
-    { id: `${prefix}-m1`, namaLengkap: captain.namaLengkap, asalSekolah: captain.asalSekolah, noWhatsapp: captain.noWhatsapp, posisi: 'Kapten' },
-    { id: `${prefix}-m2`, namaLengkap: 'Dewi Anggraini', asalSekolah: captain.asalSekolah, noWhatsapp: '081290001002', posisi: 'Inti' },
-    { id: `${prefix}-m3`, namaLengkap: 'Rizky Ananda', asalSekolah: captain.asalSekolah, noWhatsapp: '081290001003', posisi: 'Inti' },
-    { id: `${prefix}-m4`, namaLengkap: 'Gita Safitri', asalSekolah: captain.asalSekolah, noWhatsapp: '081290001004', posisi: 'Inti' },
-    { id: `${prefix}-m5`, namaLengkap: 'Hanif Maulana', asalSekolah: captain.asalSekolah, noWhatsapp: '081290001005', posisi: 'Cadangan' },
-  ]
+export const PUTRI_TEAM_NAMES = [
+  'Srikandi Squad', 'Kartini Volley', 'Mutiara Putri', 'Cendrawasih Putri', 'Bintang Srikandi',
+  'Kirana Volley', 'Nusantara Putri', 'Melati Arena', 'Surya Kartini', 'Cahaya Srikandi',
+  'Puspita Squad', 'Gema Srikandi',
+]
+
+const PUTRA_PLAYER_NAMES = [
+  'Rizky Ananda', 'Hanif Maulana', 'Bayu Setiawan', 'Rendra Kusuma', 'Fikri Ramadhan',
+  'Alvin Saputra', 'Satrio Wibowo', 'Rafly Pratama', 'Aldi Firmansyah', 'Kevin Gunawan',
+  'Hendra Wijaya', 'Taufik Hidayat', 'Gilang Permana', 'Zaki Mubarok', 'Andrean Putra',
+]
+
+const PUTRI_PLAYER_NAMES = [
+  'Dewi Anggraini', 'Gita Safitri', 'Putri Melati', 'Tania Maharani', 'Syifa Nuraini',
+  'Vina Oktaviani', 'Rani Puspita', 'Dinda Kartika', 'Amalia Zahra', 'Nisa Rahmawati',
+  'Fika Andriani', 'Shafira Putri', 'Laila Ramadhani', 'Bella Kusuma', 'Nayla Azzahra',
+]
+
+export function buildSeedMembers(
+  prefix: string,
+  captain: ParticipantProfile,
+  competitionId: string,
+  teamIdx = 0,
+): TeamMember[] {
+  const rule = getTeamRosterRule(competitionId)
+  const gender = rule.requiredGender ?? captain.jenisKelamin
+  const namePool = gender === 'Putri' ? PUTRI_PLAYER_NAMES : PUTRA_PLAYER_NAMES
+  const includeOptionalReserve = teamIdx % 2 === 0
+  const reserveCount = rule.requiredReserves + (includeOptionalReserve ? rule.optionalReserves : 0)
+  const members: TeamMember[] = []
+
+  // Pemain inti (slot 1 adalah kapten/pendaftar)
+  for (let i = 0; i < rule.starters; i++) {
+    const pos = rule.starterPositions[i] ?? `Pemain Inti ${i + 1}`
+    if (i === 0) {
+      members.push({
+        id: `${prefix}-m1`,
+        namaLengkap: captain.namaLengkap,
+        asalSekolah: captain.asalSekolah,
+        noWhatsapp: captain.noWhatsapp,
+        posisi: pos,
+        pasFoto: captain.pasFoto || '',
+      })
+    } else {
+      const playerName = namePool[(teamIdx * 3 + i - 1) % namePool.length]!
+      members.push({
+        id: `${prefix}-m${i + 1}`,
+        namaLengkap: playerName,
+        asalSekolah: captain.asalSekolah,
+        noWhatsapp: `08129${String((teamIdx + 1) * 100 + i + 1).padStart(6, '0')}`,
+        posisi: pos,
+        pasFoto: '',
+      })
+    }
+  }
+
+  // Pemain cadangan (2 wajib + 1 opsional)
+  for (let r = 0; r < reserveCount; r++) {
+    const memberIdx = rule.starters + r + 1
+    const playerName = namePool[(teamIdx * 3 + rule.starters + r) % namePool.length]!
+    members.push({
+      id: `${prefix}-m${memberIdx}`,
+      namaLengkap: playerName,
+      asalSekolah: captain.asalSekolah,
+      noWhatsapp: `08129${String((teamIdx + 1) * 100 + memberIdx).padStart(6, '0')}`,
+      posisi: `Cadangan ${r + 1}`,
+      pasFoto: '',
+    })
+  }
+
+  return members
 }
 
 export function buildSeedRegistrations(participants: ParticipantProfile[]): Registration[] {
@@ -136,16 +209,18 @@ export function buildSeedRegistrations(participants: ParticipantProfile[]): Regi
 
   let counter = 1
   for (const [compIdx, comp] of COMPETITION_DATA.entries()) {
-    const count = Math.min(TARGET_FILLED[comp.id] ?? 10, MAX_QUOTA - 2)
-    const preferred = comp.division === 'Putra'
-      ? [...putraPool, ...putriPool]
-      : comp.division === 'Putri'
-        ? [...putriPool, ...putraPool]
+    const gender = getCompetitionGender(comp)
+    const eligiblePool = gender === 'Putra'
+      ? putraPool
+      : gender === 'Putri'
+        ? putriPool
         : pool
+    const count = Math.min(TARGET_FILLED[comp.id] ?? 10, MAX_QUOTA - 2, eligiblePool.length)
     const isTeam = comp.division === 'Tim'
+    const teamNamePool = gender === 'Putri' ? PUTRI_TEAM_NAMES : PUTRA_TEAM_NAMES
 
     for (let i = 0; i < count; i++) {
-      const person = preferred[(i + compIdx) % preferred.length]!
+      const person = eligiblePool[(i + compIdx) % eligiblePool.length]!
       const id = `r-seed-${String(counter++).padStart(3, '0')}`
       const day = String(10 + ((i + compIdx) % 12)).padStart(2, '0')
       registrations.push({
@@ -153,13 +228,14 @@ export function buildSeedRegistrations(participants: ParticipantProfile[]): Regi
         participantId: person.id,
         competitionId: comp.id,
         type: isTeam ? 'team' : 'solo',
-        teamName: isTeam ? `${TEAM_NAMES[(i + compIdx) % TEAM_NAMES.length]} ${i + 1}` : '',
-        members: isTeam ? buildSeedMembers(id, person) : [],
+        teamName: isTeam ? `${teamNamePool[(i + compIdx) % teamNamePool.length]} ${i + 1}` : '',
+        members: isTeam ? buildSeedMembers(id, person, comp.id, i + compIdx) : [],
         paymentStatus: i % 4 === 0 ? 'Menunggu Verifikasi' : 'Lunas',
         proof: null,
         supportingDocs: [],
         registeredAt: `2026-11-${day} ${String(9 + (i % 8)).padStart(2, '0')}.15`,
         reviewNote: '',
+        revisionPoints: [],
         winnerRank: null,
       })
     }

@@ -75,6 +75,9 @@
                   <td class="px-3 py-3 text-xs font-bold tabular-nums">{{ row.filled }}/{{ row.competition?.maxQuota ?? MAX_QUOTA }}</td>
                   <td class="px-3 py-3">
                     <span class="inline-block px-2 py-1 text-[11px] font-black uppercase" :class="paymentTone(row.paymentStatus)">{{ row.paymentStatus }}</span>
+                    <div v-if="row.revisionPoints?.length" class="mt-1 text-[10px] font-black uppercase text-merah">
+                      {{ row.revisionPoints.length }} Poin Revisi
+                    </div>
                   </td>
                   <td class="px-3 py-3">
                     <div class="flex flex-wrap gap-1.5">
@@ -88,10 +91,10 @@
                         {{ expandedRegIds[row.id] ? 'Tutup Pemain' : `Pemain (${row.members.length})` }}
                       </button>
                       <button type="button" class="border-2 border-ink bg-paper px-2 py-1 text-[11px] font-black uppercase hover:bg-kuning/20" @click="reviewTarget = row.raw">
-                        {{ row.proof ? 'Review' : 'Detail' }}
+                        {{ row.proof ? 'Review / Revisi' : 'Detail / Revisi' }}
                       </button>
                       <button type="button" class="border-2 border-merah/60 bg-paper px-2 py-1 text-[11px] font-bold uppercase text-merah hover:bg-merah hover:text-paper" @click="deleteRegistration(row.id, row.participant?.namaLengkap ?? 'Peserta')">
-                        Hapus
+                        Hapus Lomba
                       </button>
                     </div>
                   </td>
@@ -100,7 +103,7 @@
                   <td colspan="5" class="p-3.5">
                     <div class="mb-2.5 flex flex-wrap items-center justify-between gap-2">
                       <span class="text-[11px] font-black uppercase tracking-wider text-biru">
-                        Data Diri Keseluruhan Pemain — Tim {{ row.teamName }} ({{ row.members.length }} Pemain)
+                        Data Diri Keseluruhan Pemain — Tim {{ row.teamName }} ({{ teamBreakdown(row.members, row.competitionId) }})
                       </span>
                       <button type="button" class="text-[11px] font-bold uppercase text-muted underline hover:text-ink" @click="toggleRegRoster(row.id)">
                         Tutup
@@ -120,7 +123,13 @@
                         <div class="min-w-0 flex-1 space-y-0.5">
                           <div class="flex flex-wrap items-center gap-1">
                             <span class="bg-ink px-1 py-0.5 text-[9px] font-black text-kuning">#{{ mIdx + 1 }}</span>
-                            <span v-if="member.posisi" class="border border-ink/30 bg-kuning/30 px-1 py-0.5 text-[9px] font-black uppercase">{{ member.posisi }}</span>
+                            <span
+                              class="px-1 py-0.5 text-[9px] font-black uppercase"
+                              :class="isReserveMember(member, mIdx, row.competitionId) ? 'border border-ink bg-kuning text-ink' : 'bg-biru text-paper'"
+                            >
+                              {{ isReserveMember(member, mIdx, row.competitionId) ? 'Cadangan' : 'Inti' }}
+                            </span>
+                            <span v-if="member.posisi" class="truncate border border-ink/30 bg-paper-deep px-1 py-0.5 text-[9px] font-bold">{{ member.posisi }}</span>
                           </div>
                           <div class="truncate font-black text-ink">{{ member.namaLengkap }}</div>
                           <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
@@ -133,6 +142,96 @@
               </template>
               <tr v-if="filteredRegistrations.length === 0">
                 <td colspan="5" class="px-3 py-8 text-center text-sm text-muted">Tidak ada pendaftaran untuk filter ini.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+      </section>
+
+      <!-- MANAJEMEN AKUN PENDAFTAR (HAPUS AKUN PERMANEN) -->
+      <section id="akun-peserta" class="scroll-mt-28 ink-shadow border-[3px] border-ink bg-paper p-5">
+        <div class="mb-4 flex flex-wrap items-end justify-between gap-3">
+          <div>
+            <p class="text-[10px] font-black uppercase tracking-[0.25em] text-merah">Manajemen Akun Pendaftar</p>
+            <h2 class="poster-title text-3xl">Daftar Akun Peserta</h2>
+            <p class="mt-1 text-xs text-muted">
+              Kelola seluruh akun pendaftar yang tersimpan di database ({{ store.state.value.participants.length }} akun). Menghapus akun akan menghapus permanen akun login, profil, pas foto, serta seluruh lomba yang didaftarkan.
+            </p>
+          </div>
+          <div class="flex flex-wrap gap-2">
+            <select v-model="accountFilter.photo" class="border-2 border-ink bg-paper px-2.5 py-1.5 text-xs font-bold">
+              <option value="all">Semua Status Foto</option>
+              <option value="with">Sudah Pas Foto</option>
+              <option value="without">Belum Pas Foto</option>
+            </select>
+            <input
+              v-model="accountFilter.search"
+              type="text"
+              placeholder="Cari nama / email / sekolah / WA..."
+              class="w-56 border-2 border-ink bg-paper px-2.5 py-1.5 text-xs font-semibold outline-none focus:bg-kuning/10"
+            >
+          </div>
+        </div>
+
+        <div class="overflow-x-auto border-2 border-ink">
+          <table class="min-w-full text-left text-xs sm:text-sm">
+            <thead class="bg-ink text-[11px] uppercase tracking-wider text-paper">
+              <tr>
+                <th class="px-3 py-2">Akun &amp; Profil</th>
+                <th class="px-3 py-2">Sekolah &amp; Kontak</th>
+                <th class="px-3 py-2">Cabang Diikuti</th>
+                <th class="px-3 py-2">Aksi Akun</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr v-for="acc in filteredParticipantAccounts" :key="acc.id" class="border-t border-ink/15 align-top">
+                <td class="px-3 py-3">
+                  <div class="flex items-start gap-2.5">
+                    <div class="aspect-[3/4] w-10 shrink-0 overflow-hidden border border-ink bg-paper-deep">
+                      <img v-if="acc.pasFoto" :src="acc.pasFoto" :alt="`Pas foto ${acc.namaLengkap}`" class="h-full w-full object-cover">
+                      <div v-else class="flex h-full w-full items-center justify-center text-[8px] font-black text-merah">3×4</div>
+                    </div>
+                    <div class="min-w-0">
+                      <div class="font-bold text-ink">{{ acc.namaLengkap }}</div>
+                      <div class="mt-0.5 flex flex-wrap items-center gap-1 text-[10px] font-black uppercase">
+                        <span class="border border-ink/30 bg-paper-deep px-1.5 py-0.5 text-muted">{{ acc.id }}</span>
+                        <span class="border border-ink/30 bg-kuning/30 px-1.5 py-0.5 text-ink">{{ acc.kategori }}</span>
+                        <span class="border border-ink/30 bg-paper px-1.5 py-0.5 text-ink">{{ acc.jenisKelamin }}</span>
+                        <span
+                          class="px-1.5 py-0.5"
+                          :class="acc.pasFoto ? 'bg-hijau text-paper' : 'bg-merah/15 text-merah'"
+                        >
+                          {{ acc.pasFoto ? '✓ Pas Foto' : 'Belum Foto' }}
+                        </span>
+                      </div>
+                    </div>
+                  </div>
+                </td>
+                <td class="px-3 py-3 text-xs">
+                  <div class="font-semibold text-ink">{{ acc.asalSekolah || '-' }}</div>
+                  <div class="text-muted">WA: {{ acc.noWhatsapp || '-' }}</div>
+                  <div class="truncate text-muted">{{ acc.email || 'Tanpa email' }}</div>
+                </td>
+                <td class="px-3 py-3 text-xs">
+                  <div class="font-black text-ink">{{ acc.registrations.length }} cabang</div>
+                  <div v-if="acc.competitionNames.length" class="mt-0.5 max-w-[16rem] truncate text-[11px] text-muted" :title="acc.competitionNames.join(', ')">
+                    {{ acc.competitionNames.join(', ') }}
+                  </div>
+                  <div v-else class="text-[11px] text-muted">Belum mendaftar cabang</div>
+                </td>
+                <td class="px-3 py-3">
+                  <button
+                    type="button"
+                    class="pressable border-2 border-merah bg-paper px-2.5 py-1 text-[11px] font-black uppercase text-merah hover:bg-merah hover:text-paper disabled:opacity-40"
+                    :disabled="deletingAccountId === acc.id"
+                    @click="deleteParticipantAccount(acc.id, acc.namaLengkap, acc.registrations.length)"
+                  >
+                    {{ deletingAccountId === acc.id ? 'Menghapus...' : 'Hapus Akun' }}
+                  </button>
+                </td>
+              </tr>
+              <tr v-if="filteredParticipantAccounts.length === 0">
+                <td colspan="4" class="px-3 py-8 text-center text-sm text-muted">Tidak ada akun pendaftar yang cocok dengan pencarian.</td>
               </tr>
             </tbody>
           </table>
@@ -657,7 +756,7 @@
                   <td colspan="7" class="p-3.5">
                     <div class="mb-2 flex flex-wrap items-center justify-between gap-2">
                       <span class="text-[11px] font-black uppercase tracking-wider text-biru">
-                        Data Diri Keseluruhan Pemain — Tim {{ row.teamName }} ({{ row.members.length }} Pemain)
+                        Data Diri Keseluruhan Pemain — Tim {{ row.teamName }} ({{ teamBreakdown(row.members, row.competitionId) }})
                       </span>
                       <button type="button" class="text-[11px] font-bold uppercase text-muted underline hover:text-ink" @click="toggleRecapRoster(row.registrationId)">
                         Tutup
@@ -677,7 +776,13 @@
                         <div class="min-w-0 flex-1 space-y-0.5">
                           <div class="flex flex-wrap items-center gap-1">
                             <span class="bg-ink px-1 py-0.5 text-[9px] font-black text-kuning">#{{ mIdx + 1 }}</span>
-                            <span v-if="member.posisi" class="border border-ink/30 bg-kuning/30 px-1 py-0.5 text-[9px] font-black uppercase">{{ member.posisi }}</span>
+                            <span
+                              class="px-1 py-0.5 text-[9px] font-black uppercase"
+                              :class="isReserveMember(member, mIdx, row.competitionId) ? 'border border-ink bg-kuning text-ink' : 'bg-biru text-paper'"
+                            >
+                              {{ isReserveMember(member, mIdx, row.competitionId) ? 'Cadangan' : 'Inti' }}
+                            </span>
+                            <span v-if="member.posisi" class="truncate border border-ink/30 bg-paper-deep px-1 py-0.5 text-[9px] font-bold">{{ member.posisi }}</span>
                           </div>
                           <div class="truncate font-black text-ink">{{ member.namaLengkap }}</div>
                           <div class="truncate text-[11px] text-muted">{{ member.asalSekolah || '-' }}</div>
@@ -806,7 +911,14 @@
 
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue'
-import { MAX_QUOTA, type Category, type RecipientDeliveryReport, type Registration } from '#shared/types/festival'
+import {
+  MAX_QUOTA,
+  isReserveMember,
+  type Category,
+  type RecipientDeliveryReport,
+  type Registration,
+  type TeamMember,
+} from '#shared/types/festival'
 import type { CertificateParams } from '~/utils/certificate'
 
 definePageMeta({ layout: 'dashboard' })
@@ -824,7 +936,15 @@ function toggleRecapRoster(id: string) {
   expandedRecapIds[id] = !expandedRecapIds[id]
 }
 
+function teamBreakdown(members: TeamMember[], competitionId: string): string {
+  const reserves = members.filter((m, idx) => isReserveMember(m, idx, competitionId)).length
+  const starters = members.length - reserves
+  return `${starters} Inti · ${reserves} Cadangan (${members.length} Pemain)`
+}
+
 const filters = reactive({ category: 'Semua' as 'Semua' | Category, branchId: 'all', type: 'Semua' as 'Semua' | 'Putra' | 'Putri' | 'Tim' })
+const accountFilter = reactive({ search: '', photo: 'all' as 'all' | 'with' | 'without' })
+const deletingAccountId = ref('')
 
 onMounted(async () => {
   if (!store.hydrated.value) await store.hydrate()
@@ -934,9 +1054,48 @@ async function saveCompetition(compId: string) {
 }
 
 async function deleteRegistration(registrationId: string, participantName: string) {
-  if (import.meta.client && !window.confirm(`Hapus pendaftaran ${participantName}? Slot kuota akan dikembalikan.`)) return
+  if (import.meta.client && !window.confirm(`Hapus pendaftaran lomba milik ${participantName}? Slot kuota akan dikembalikan (akun peserta tetap aktif).`)) return
   const result = await store.removeRegistration(registrationId)
   store.toast(result.message, result.ok ? 'success' : 'error')
+}
+
+const filteredParticipantAccounts = computed(() => {
+  const q = accountFilter.search.trim().toLowerCase()
+  return store.state.value.participants
+    .map(p => {
+      const registrations = store.state.value.registrations.filter(r => r.participantId === p.id)
+      const competitionNames = registrations.map(r => store.getCompetition(r.competitionId)?.name ?? r.competitionId)
+      return { ...p, registrations, competitionNames }
+    })
+    .filter(acc => {
+      if (accountFilter.photo === 'with' && !acc.pasFoto) return false
+      if (accountFilter.photo === 'without' && acc.pasFoto) return false
+      if (q) {
+        const hay = `${acc.namaLengkap} ${acc.email || ''} ${acc.asalSekolah} ${acc.noWhatsapp} ${acc.id}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
+      return true
+    })
+    .reverse()
+})
+
+async function deleteParticipantAccount(participantId: string, participantName: string, regCount: number) {
+  if (deletingAccountId.value) return
+  if (
+    import.meta.client
+    && !window.confirm(
+      `HAPUS AKUN PERMANEN "${participantName}"?\n\nAkun login, profil, pas foto, serta seluruh ${regCount} pendaftaran lomba, data tim, bukti transfer, dan notifikasinya akan dihapus permanen dari database.`,
+    )
+  ) {
+    return
+  }
+  deletingAccountId.value = participantId
+  try {
+    const result = await store.deleteParticipantAccount(participantId)
+    store.toast(result.message, result.ok ? 'success' : 'error')
+  } finally {
+    deletingAccountId.value = ''
+  }
 }
 
 // Winners & Prizes
