@@ -56,7 +56,8 @@
             <p class="text-[10px] font-black uppercase tracking-[0.25em] text-merah">Khusus Pemenang Lomba</p>
             <h3 class="poster-title mt-1 text-3xl">Selamat atas prestasimu!</h3>
             <p class="mt-1 text-sm text-ink/80">
-              Kamu tercatat sebagai pemenang pada <strong>{{ winnerCertificates.length }} cabang lomba</strong>.
+              Kamu / timmu tercatat sebagai pemenang pada <strong>{{ myWinnerAwards.length }} cabang lomba</strong>
+              (total <strong>{{ winnerCertificates.length }} sertifikat pemenang</strong> termasuk seluruh anggota tim yang didaftarkan).
               Silakan klaim dan unduh <strong>Sertifikat Pemenang</strong> serta <strong>Sertifikat Peserta</strong> di halaman ini.
             </p>
             <div class="mt-3 flex flex-wrap gap-2">
@@ -67,14 +68,24 @@
               >
                 <span class="bg-merah px-1.5 py-0.5 text-[10px] uppercase text-paper">Juara {{ award.rank }}</span>
                 <span>{{ award.competitionName }}</span>
+                <span v-if="award.teamName" class="text-biru">· Tim {{ award.teamName }}</span>
                 <span v-if="award.prizeAmount > 0" class="text-hijau">· {{ rupiah(award.prizeAmount) }}</span>
               </span>
             </div>
           </div>
 
+          <div v-if="winnerCertificates.length > 4" class="mb-4">
+            <input
+              v-model="winnerSearch"
+              type="text"
+              placeholder="Cari nama anggota tim / cabang lomba pada sertifikat pemenang..."
+              class="w-full border-2 border-ink bg-paper px-3 py-2 text-xs font-semibold outline-none focus:bg-kuning/10 sm:max-w-md"
+            >
+          </div>
+
           <div class="grid gap-5 lg:grid-cols-2">
             <CertificateCardPreview
-              v-for="cert in winnerCertificates"
+              v-for="cert in filteredWinnerCertificates"
               :key="cert.serialCode"
               :params="cert"
             />
@@ -86,17 +97,23 @@
           <div class="mb-5 flex flex-wrap items-end justify-between gap-3">
             <div>
               <p class="text-[10px] font-black uppercase tracking-[0.25em] text-hijau">Sertifikat Partisipasi</p>
-              <h3 class="poster-title text-3xl">Sertifikat Peserta</h3>
+              <h3 class="poster-title text-3xl">Sertifikat Peserta ({{ participantCertificates.length }})</h3>
               <p class="mt-1 text-xs text-muted">
-                Nama pada sertifikat otomatis menyesuaikan nama pemilik akun: <strong class="text-ink">{{ participantName }}</strong>.
-                Ubah nama di menu Profilku jika ingin memperbarui ejaan.
+                Nama pada sertifikat otomatis menyesuaikan nama pemilik akun (<strong class="text-ink">{{ participantName }}</strong>) dan <strong>seluruh nama anggota tim</strong> yang didaftarkan pada cabang tim.
               </p>
             </div>
+            <input
+              v-if="participantCertificates.length > 4"
+              v-model="participantSearch"
+              type="text"
+              placeholder="Cari nama peserta / anggota tim..."
+              class="w-full border-2 border-ink bg-paper px-3 py-2 text-xs font-semibold outline-none focus:bg-kuning/10 sm:w-64"
+            >
           </div>
 
           <div class="grid gap-5 lg:grid-cols-2">
             <CertificateCardPreview
-              v-for="cert in participantCertificates"
+              v-for="cert in filteredParticipantCertificates"
               :key="cert.serialCode"
               :params="cert"
             />
@@ -108,12 +125,18 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
-import type { CertificateParams } from '~/utils/certificate'
+import { computed, onMounted, ref } from 'vue'
+import {
+  buildRegistrationParticipantCertificates,
+  buildRegistrationWinnerCertificates,
+  type CertificateParams,
+} from '~/utils/certificate'
 
 definePageMeta({ layout: 'dashboard' })
 
 const store = useFestivalStore()
+const winnerSearch = ref('')
+const participantSearch = ref('')
 
 onMounted(async () => {
   if (!store.hydrated.value) await store.hydrate()
@@ -148,16 +171,26 @@ const myWinnerAwards = computed(() => {
 })
 
 const winnerCertificates = computed<CertificateParams[]>(() =>
-  myWinnerAwards.value.map(award => ({
-    kind: 'pemenang',
-    participantName: participantName.value,
-    competitionName: award.competitionName,
-    teamName: award.teamName,
-    rank: award.rank,
-    prizeAmount: award.prizeAmount,
-    serialCode: `MNG-2026-J${award.rank}-${award.registrationId.toUpperCase()}`,
-  })),
+  myWinnerAwards.value.flatMap(award => {
+    const reg = store.getRegistration(award.registrationId)
+    return buildRegistrationWinnerCertificates(
+      reg,
+      participantName.value,
+      award.competitionName,
+      award.rank,
+      award.prizeAmount,
+      award.registrationId,
+    )
+  }),
 )
+
+const filteredWinnerCertificates = computed(() => {
+  const q = winnerSearch.value.trim().toLowerCase()
+  if (!q) return winnerCertificates.value
+  return winnerCertificates.value.filter(cert =>
+    `${cert.participantName} ${cert.competitionName || ''} ${cert.teamName || ''} ${cert.memberRole || ''}`.toLowerCase().includes(q),
+  )
+})
 
 const participantCertificates = computed<CertificateParams[]>(() => {
   const regs = store.myRegistrations.value.filter(r => r.paymentStatus !== 'Ditolak')
@@ -172,15 +205,21 @@ const participantCertificates = computed<CertificateParams[]>(() => {
       },
     ]
   }
-  return regs.map(reg => {
+  return regs.flatMap(reg => {
     const comp = store.getCompetition(reg.competitionId)
-    return {
-      kind: 'peserta',
-      participantName: participantName.value,
-      competitionName: comp?.name ?? reg.competitionId,
-      teamName: reg.type === 'team' ? reg.teamName : '',
-      serialCode: `MNG-2026-PST-${reg.id.toUpperCase()}`,
-    }
+    return buildRegistrationParticipantCertificates(
+      reg,
+      participantName.value,
+      comp?.name ?? reg.competitionId,
+    )
   })
+})
+
+const filteredParticipantCertificates = computed(() => {
+  const q = participantSearch.value.trim().toLowerCase()
+  if (!q) return participantCertificates.value
+  return participantCertificates.value.filter(cert =>
+    `${cert.participantName} ${cert.competitionName || ''} ${cert.teamName || ''} ${cert.memberRole || ''}`.toLowerCase().includes(q),
+  )
 })
 </script>

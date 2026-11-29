@@ -11,6 +11,9 @@
         <h3 class="poster-title text-xl sm:text-2xl">
           {{ params.competitionName || 'Menangin! Festival 2026' }}
         </h3>
+        <div v-if="params.teamName" class="mt-0.5 text-[11px] font-bold opacity-90">
+          Tim: {{ params.teamName }}<template v-if="params.memberRole"> · {{ params.memberRole }}</template>
+        </div>
       </div>
       <span
         v-if="params.kind === 'pemenang' && params.prizeAmount"

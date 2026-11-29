@@ -555,12 +555,25 @@
           </p>
         </div>
 
-        <div v-else class="grid gap-5 lg:grid-cols-2">
-          <CertificateCardPreview
-            v-for="cert in participantCertificates.slice(0, 2)"
-            :key="cert.serialCode"
-            :params="cert"
-          />
+        <div v-else class="space-y-4">
+          <div class="grid gap-5 lg:grid-cols-2">
+            <CertificateCardPreview
+              v-for="cert in participantCertificates.slice(0, 2)"
+              :key="cert.serialCode"
+              :params="cert"
+            />
+          </div>
+          <div
+            v-if="participantCertificates.length > 2"
+            class="flex flex-wrap items-center justify-between gap-2 border-2 border-ink bg-paper-deep px-4 py-3 text-xs"
+          >
+            <span class="font-semibold text-ink">
+              Menampilkan 2 dari <strong>{{ participantCertificates.length }} sertifikat</strong> (termasuk seluruh anggota tim).
+            </span>
+            <NuxtLink to="/peserta/sertifikat" class="font-black uppercase text-biru underline">
+              Lihat &amp; Unduh Semua Sertifikat →
+            </NuxtLink>
+          </div>
         </div>
       </section>
 
@@ -687,7 +700,10 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, reactive, ref, watch } from 'vue'
 import { isReserveMember, type Registration } from '#shared/types/festival'
-import type { CertificateParams } from '~/utils/certificate'
+import {
+  buildRegistrationParticipantCertificates,
+  type CertificateParams,
+} from '~/utils/certificate'
 import { readAndCompressPasFoto } from '~/utils/photo'
 
 definePageMeta({ layout: 'dashboard' })
@@ -836,15 +852,13 @@ const participantCertificates = computed<CertificateParams[]>(() => {
       },
     ]
   }
-  return regs.map(reg => {
+  return regs.flatMap(reg => {
     const comp = store.getCompetition(reg.competitionId)
-    return {
-      kind: 'peserta',
-      participantName: name,
-      competitionName: comp?.name ?? reg.competitionId,
-      teamName: reg.type === 'team' ? reg.teamName : '',
-      serialCode: `MNG-2026-PST-${reg.id.toUpperCase()}`,
-    }
+    return buildRegistrationParticipantCertificates(
+      reg,
+      name,
+      comp?.name ?? reg.competitionId,
+    )
   })
 })
 

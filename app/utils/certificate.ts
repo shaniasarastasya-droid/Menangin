@@ -1,12 +1,87 @@
+import type { Registration } from '#shared/types/festival'
+
 export interface CertificateParams {
   kind: 'peserta' | 'pemenang'
   participantName: string
   competitionName?: string
   teamName?: string
+  memberRole?: string
   rank?: 1 | 2 | 3
   prizeAmount?: number
   serialCode: string
   dateRange?: string
+}
+
+interface ResolvedRecipient {
+  name: string
+  role: string
+}
+
+function resolveRegistrationRecipients(reg: Registration | undefined, ownerName: string): ResolvedRecipient[] {
+  const cleanOwner = ownerName.trim() || 'Peserta Menangin!'
+  if (!reg || reg.type !== 'team' || !Array.isArray(reg.members) || reg.members.length === 0) {
+    return [{ name: cleanOwner, role: '' }]
+  }
+
+  const seen = new Set<string>()
+  const recipients: ResolvedRecipient[] = []
+  for (const member of reg.members) {
+    const memberName = String(member.namaLengkap || '').trim()
+    if (!memberName) continue
+    const key = memberName.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    recipients.push({ name: memberName, role: String(member.posisi || '').trim() })
+  }
+
+  if (!seen.has(cleanOwner.toLowerCase())) {
+    recipients.unshift({ name: cleanOwner, role: 'Pendaftar Tim' })
+  }
+
+  return recipients.length > 0 ? recipients : [{ name: cleanOwner, role: '' }]
+}
+
+export function buildRegistrationParticipantCertificates(
+  reg: Registration,
+  ownerName: string,
+  competitionName: string,
+): CertificateParams[] {
+  const recipients = resolveRegistrationRecipients(reg, ownerName)
+  const isTeam = reg.type === 'team' && recipients.length > 1
+  return recipients.map((person, idx) => ({
+    kind: 'peserta',
+    participantName: person.name,
+    competitionName,
+    teamName: reg.type === 'team' ? reg.teamName : '',
+    memberRole: person.role,
+    serialCode: isTeam
+      ? `MNG-2026-PST-${reg.id.toUpperCase()}-P${idx + 1}`
+      : `MNG-2026-PST-${reg.id.toUpperCase()}`,
+  }))
+}
+
+export function buildRegistrationWinnerCertificates(
+  reg: Registration | undefined,
+  ownerName: string,
+  competitionName: string,
+  rank: 1 | 2 | 3,
+  prizeAmount: number,
+  registrationId: string,
+): CertificateParams[] {
+  const recipients = resolveRegistrationRecipients(reg, ownerName)
+  const isTeam = reg?.type === 'team' && recipients.length > 1
+  return recipients.map((person, idx) => ({
+    kind: 'pemenang',
+    participantName: person.name,
+    competitionName,
+    teamName: reg?.type === 'team' ? reg.teamName : '',
+    memberRole: person.role,
+    rank,
+    prizeAmount,
+    serialCode: isTeam
+      ? `MNG-2026-J${rank}-${registrationId.toUpperCase()}-P${idx + 1}`
+      : `MNG-2026-J${rank}-${registrationId.toUpperCase()}`,
+  }))
 }
 
 function escapeXml(value: string): string {

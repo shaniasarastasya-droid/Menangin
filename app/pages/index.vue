@@ -44,7 +44,7 @@
                 <div class="text-xs font-black uppercase tracking-wider text-merah">{{ formatDate(row.date) }} · {{ row.startTime }}–{{ row.endTime }}</div>
                 <h3 class="mt-0.5 text-base font-black leading-tight">{{ row.name }}</h3>
               </div>
-              <span class="shrink-0 border border-ink bg-paper-deep px-2 py-0.5 text-[10px] font-black uppercase">{{ row.category }}</span>
+              <span class="shrink-0 whitespace-nowrap border border-ink bg-paper-deep px-2 py-0.5 text-[10px] font-black uppercase">{{ row.category }}</span>
             </div>
             <p class="mt-1.5 text-xs leading-relaxed text-muted">{{ row.description }}</p>
             <div class="mt-3 space-y-1.5 border-t border-dashed border-ink/20 pt-2.5">
@@ -79,7 +79,9 @@
                   <div class="font-bold">{{ row.name }}</div>
                   <div class="text-xs text-muted">{{ row.description }}</div>
                 </td>
-                <td class="px-4 py-3"><span class="border border-ink px-2 py-0.5 text-[11px] font-bold">{{ row.category }}</span></td>
+                <td class="px-4 py-3 whitespace-nowrap">
+                  <span class="inline-block whitespace-nowrap border border-ink bg-paper-deep px-2.5 py-0.5 text-[11px] font-bold">{{ row.category }}</span>
+                </td>
                 <td class="px-4 py-3 whitespace-nowrap font-semibold">{{ row.startTime }}–{{ row.endTime }}</td>
                 <td class="px-4 py-3 text-xs font-semibold">{{ row.divisions }}</td>
                 <td class="px-4 py-3">

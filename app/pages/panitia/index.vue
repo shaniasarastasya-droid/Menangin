@@ -919,7 +919,11 @@ import {
   type Registration,
   type TeamMember,
 } from '#shared/types/festival'
-import type { CertificateParams } from '~/utils/certificate'
+import {
+  buildRegistrationParticipantCertificates,
+  buildRegistrationWinnerCertificates,
+  type CertificateParams,
+} from '~/utils/certificate'
 
 definePageMeta({ layout: 'dashboard' })
 
@@ -1508,38 +1512,39 @@ const allWinnerCerts = computed<Array<{ competitionId: string; params: Certifica
       if (ca !== cb) return ca - cb
       return a.rank - b.rank
     })
-    .map(w => {
+    .flatMap(w => {
       const reg = store.getRegistration(w.registrationId)
       const participant = reg ? store.state.value.participants.find(p => p.id === reg.participantId) : undefined
       const comp = store.getCompetition(w.competitionId)
-      return {
+      return buildRegistrationWinnerCertificates(
+        reg,
+        participant?.namaLengkap ?? 'Pemenang Menangin!',
+        comp?.name ?? w.competitionId,
+        w.rank,
+        w.prizeAmount ?? 0,
+        w.registrationId,
+      ).map(params => ({
         competitionId: w.competitionId,
-        params: {
-          kind: 'pemenang' as const,
-          participantName: participant?.namaLengkap ?? 'Pemenang Menangin!',
-          competitionName: comp?.name ?? w.competitionId,
-          teamName: reg?.type === 'team' ? reg.teamName : '',
-          rank: w.rank,
-          prizeAmount: w.prizeAmount ?? 0,
-          serialCode: `MNG-2026-J${w.rank}-${w.registrationId.toUpperCase()}`,
-        },
-      }
+        params,
+      }))
     })
 })
 
 const allParticipantCerts = computed<Array<{ competitionId: string; params: CertificateParams }>>(() => {
   return allRecapRows.value
     .filter(row => row.paymentStatus !== 'Ditolak')
-    .map(row => ({
-      competitionId: row.competitionId,
-      params: {
-        kind: 'peserta' as const,
-        participantName: row.participantName,
-        competitionName: row.competitionName,
-        teamName: row.teamName,
-        serialCode: `MNG-2026-PST-${row.registrationId.toUpperCase()}`,
-      },
-    }))
+    .flatMap(row => {
+      const reg = store.getRegistration(row.registrationId)
+      if (!reg) return []
+      return buildRegistrationParticipantCertificates(
+        reg,
+        row.participantName,
+        row.competitionName,
+      ).map(params => ({
+        competitionId: row.competitionId,
+        params,
+      }))
+    })
 })
 
 const allAdminCertificates = computed(() => [
