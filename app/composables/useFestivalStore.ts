@@ -440,6 +440,31 @@ export const useFestivalStore = () => {
     }
   }
 
+  async function resetWinners(competitionId?: string): Promise<ActionResult> {
+    try {
+      const res = await $fetch<ActionResult>('/api/winners', {
+        method: 'DELETE',
+        body: competitionId ? { competitionId, resetBranch: true } : { resetAll: true },
+      })
+      if (res.ok) {
+        if (competitionId) {
+          for (const reg of registrationsFor(competitionId)) {
+            reg.winnerRank = null
+          }
+          state.value.winners = state.value.winners.filter(w => w.competitionId !== competitionId)
+        } else {
+          for (const reg of state.value.registrations) {
+            reg.winnerRank = null
+          }
+          state.value.winners = []
+        }
+      }
+      return res
+    } catch {
+      return { ok: false, message: 'Gagal mereset data pemenang.' }
+    }
+  }
+
   interface NotificationInput {
     type: Exclude<NotificationType, 'Pengumuman'>
     competitionId: string
@@ -613,6 +638,7 @@ export const useFestivalStore = () => {
     winnerFor,
     upsertWinner,
     removeWinner,
+    resetWinners,
     sendNotification,
     markNotificationRead,
     markAllRead,

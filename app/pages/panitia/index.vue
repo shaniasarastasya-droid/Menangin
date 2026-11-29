@@ -318,8 +318,30 @@
 
         <div class="space-y-6">
           <div id="pemenang-panitia" class="scroll-mt-28 ink-shadow border-[3px] border-ink bg-paper p-5">
-            <p class="text-[10px] font-black uppercase tracking-[0.25em] text-merah">Input Pemenang & Hadiah</p>
-            <h2 class="poster-title mb-4 text-3xl">Per cabang</h2>
+            <div class="mb-4 flex flex-wrap items-start justify-between gap-2">
+              <div>
+                <p class="text-[10px] font-black uppercase tracking-[0.25em] text-merah">Input Pemenang & Hadiah</p>
+                <h2 class="poster-title text-3xl">Per cabang</h2>
+              </div>
+              <div class="flex flex-wrap gap-1.5">
+                <button
+                  type="button"
+                  :disabled="currentBranchWinnerCount === 0"
+                  class="border-2 border-ink bg-paper px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/40 disabled:cursor-not-allowed disabled:opacity-40"
+                  @click="handleResetBranchWinners"
+                >
+                  Reset Cabang ({{ currentBranchWinnerCount }})
+                </button>
+                <button
+                  type="button"
+                  :disabled="store.state.value.winners.length === 0"
+                  class="border-2 border-merah bg-paper px-2.5 py-1 text-[10px] font-black uppercase text-merah hover:bg-merah hover:text-paper disabled:cursor-not-allowed disabled:opacity-40"
+                  @click="handleResetAllWinners"
+                >
+                  Reset Semua ({{ store.state.value.winners.length }})
+                </button>
+              </div>
+            </div>
 
             <label class="block">
               <span class="mb-1 block text-[11px] font-black uppercase tracking-wider text-muted">Cabang Lomba</span>
@@ -359,6 +381,14 @@
                       @click="saveWinner(rank)"
                     >
                       Simpan
+                    </button>
+                    <button
+                      v-if="store.winnerFor(winnerCompetitionId, rank)"
+                      type="button"
+                      class="shrink-0 border-2 border-merah bg-paper px-2.5 py-1.5 text-[11px] font-black uppercase text-merah hover:bg-merah hover:text-paper"
+                      @click="deleteSingleWinner(rank)"
+                    >
+                      Hapus
                     </button>
                   </div>
                   <div class="text-[11px] font-semibold text-muted">
@@ -1130,6 +1160,10 @@ const winnerCandidates = computed(() => store.registrationsFor(winnerCompetition
   return { id: registration.id, label }
 }))
 
+const currentBranchWinnerCount = computed(() =>
+  store.state.value.winners.filter(w => w.competitionId === winnerCompetitionId.value).length,
+)
+
 async function saveWinner(rank: 1 | 2 | 3) {
   const registrationId = winnerDraft[rank]
   if (!registrationId) {
@@ -1140,6 +1174,37 @@ async function saveWinner(rank: 1 | 2 | 3) {
   const prizeAmount = Math.max(0, Math.round(Number(prizeDraft[rank]) || 0))
   const result = await store.upsertWinner(winnerCompetitionId.value, rank, registrationId, prizeAmount)
   store.toast(result.message, result.ok ? 'success' : 'error')
+}
+
+async function deleteSingleWinner(rank: 1 | 2 | 3) {
+  const result = await store.removeWinner(winnerCompetitionId.value, rank)
+  store.toast(result.message, result.ok ? 'success' : 'error')
+  if (result.ok) {
+    winnerDraft[rank] = ''
+    prizeDraft[rank] = DEFAULT_PRIZES[rank]
+  }
+}
+
+async function handleResetBranchWinners() {
+  const compName = store.getCompetition(winnerCompetitionId.value)?.name ?? 'cabang ini'
+  if (import.meta.client && !window.confirm(`Reset seluruh pemenang (Juara 1, 2, dan 3) untuk cabang "${compName}"?`)) {
+    return
+  }
+  const result = await store.resetWinners(winnerCompetitionId.value)
+  store.toast(result.message, result.ok ? 'success' : 'error')
+  if (result.ok) syncWinners()
+}
+
+async function handleResetAllWinners() {
+  if (
+    import.meta.client
+    && !window.confirm(`Reset SEMUA data pemenang (${store.state.value.winners.length} juara) dari seluruh cabang lomba?`)
+  ) {
+    return
+  }
+  const result = await store.resetWinners()
+  store.toast(result.message, result.ok ? 'success' : 'error')
+  if (result.ok) syncWinners()
 }
 
 // Notifications
