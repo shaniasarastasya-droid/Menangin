@@ -13,15 +13,6 @@
         </div>
 
         <div class="overflow-y-auto p-4 sm:p-5">
-          <div v-if="!hasProfilePhoto" class="mb-4 flex flex-wrap items-center justify-between gap-3 border-2 border-ink bg-kuning/25 px-3.5 py-2.5 text-xs">
-            <p class="font-semibold text-ink">
-              <strong>Info Pas Foto:</strong> Kamu tetap bisa mendaftar cabang sekarang tanpa pas foto. Pas foto pemilik akun &amp; pemain tim <strong>wajib dilengkapi sebelum pelunasan</strong>.
-            </p>
-            <button type="button" class="shrink-0 border-2 border-ink bg-paper px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/50" @click="goToProfile">
-              Ke Profilku
-            </button>
-          </div>
-
           <div class="grid items-start gap-4 lg:grid-cols-[0.92fr_1.08fr]">
             <div class="space-y-3.5">
               <label class="block">
@@ -203,8 +194,6 @@ const teamName = ref('')
 const members = ref<RosterSlot[]>([])
 const error = ref('')
 
-const hasProfilePhoto = computed(() => Boolean(props.participant?.pasFoto))
-
 const competitions = computed(() => store.state.value.competitions.map(competition => {
   const branch = store.getBranch(competition.branchId)!
   const filled = store.filledSlots(competition.id)
@@ -281,13 +270,6 @@ function seedMembers() {
   members.value = slots
   teamName.value = ''
   error.value = ''
-}
-
-function goToProfile() {
-  emit('close')
-  if (import.meta.client) {
-    document.getElementById('profil')?.scrollIntoView({ behavior: 'smooth', block: 'start' })
-  }
 }
 
 watch(() => props.open, (open) => {

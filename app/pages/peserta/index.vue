@@ -119,18 +119,6 @@
         </div>
 
         <div
-          v-if="!store.currentParticipant.value?.pasFoto"
-          class="mb-4 flex flex-wrap items-center justify-between gap-3 border-2 border-ink bg-kuning/25 px-3.5 py-2.5 text-xs"
-        >
-          <p class="font-semibold text-ink">
-            <strong>Pas foto belum dilengkapi.</strong> Kamu tetap bisa memilih cabang lomba sekarang, namun wajib mengunggah pas foto di <strong>Profilku</strong> sebelum melakukan pelunasan.
-          </p>
-          <button type="button" class="border-2 border-ink bg-paper px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/60" @click="scrollToProfil">
-            Lengkapi Profilku ↑
-          </button>
-        </div>
-
-        <div
           v-if="revisionRegistrations.length > 0"
           class="mb-4 border-[3px] border-ink bg-pink/35 px-4 py-3 text-xs"
         >
@@ -336,6 +324,29 @@
               <strong class="text-sm font-black text-hijau">{{ paidCount }}/{{ enrichedRegistrations.length }} cabang</strong>
             </div>
           </div>
+        </div>
+
+        <div
+          class="mb-4 flex flex-wrap items-center justify-between gap-3 border-2 px-3.5 py-2.5 text-xs"
+          :class="!store.currentParticipant.value?.pasFoto ? 'border-merah bg-merah/10' : 'border-ink bg-kuning/25'"
+        >
+          <p class="font-semibold" :class="!store.currentParticipant.value?.pasFoto ? 'text-merah' : 'text-ink'">
+            <strong>Wajib Upload Pas Foto Saat Pelunasan:</strong>
+            <template v-if="!store.currentParticipant.value?.pasFoto">
+              Pas foto pemilik akun di <strong>Profilku</strong> belum diunggah. Unggah &amp; simpan pas foto pemilik akun (serta pas foto seluruh pemain untuk lomba tim) sebelum melakukan pelunasan.
+            </template>
+            <template v-else>
+              Pas foto pemilik akun sudah lengkap (✓). Untuk cabang lomba tim, pastikan pas foto seluruh pemain tim juga sudah diunggah sebelum melakukan pelunasan.
+            </template>
+          </p>
+          <button
+            v-if="!store.currentParticipant.value?.pasFoto"
+            type="button"
+            class="shrink-0 border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/80"
+            @click="scrollToProfil"
+          >
+            Lengkapi Profilku ↑
+          </button>
         </div>
 
         <div v-if="enrichedRegistrations.length === 0" class="border-2 border-dashed border-ink/25 bg-paper-deep px-4 py-7 text-center text-sm text-muted">

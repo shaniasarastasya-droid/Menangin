@@ -118,7 +118,7 @@
                 </span>
               </div>
               <p class="text-[11px] leading-snug text-muted">
-                Seluruh data diri &amp; pas foto langsung tersimpan ke database. Pas foto wajib ada sebelum mendaftar cabang lomba.
+                Seluruh data diri &amp; pas foto langsung tersimpan ke database. Pas foto boleh menyusul dan wajib dilengkapi sebelum melakukan pelunasan.
               </p>
               <label class="pressable inline-flex cursor-pointer items-center border-2 border-ink bg-kuning px-2.5 py-1 text-[10px] font-black uppercase text-ink hover:bg-kuning/80">
                 <span>{{ reg.pasFoto ? 'Ganti Pas Foto' : 'Unggah Pas Foto' }}</span>
