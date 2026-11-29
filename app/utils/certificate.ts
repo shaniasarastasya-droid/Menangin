@@ -23,22 +23,10 @@ function resolveRegistrationRecipients(reg: Registration | undefined, ownerName:
     return [{ name: cleanOwner, role: '' }]
   }
 
-  const seen = new Set<string>()
-  const recipients: ResolvedRecipient[] = []
-  for (const member of reg.members) {
-    const memberName = String(member.namaLengkap || '').trim()
-    if (!memberName) continue
-    const key = memberName.toLowerCase()
-    if (seen.has(key)) continue
-    seen.add(key)
-    recipients.push({ name: memberName, role: String(member.posisi || '').trim() })
-  }
-
-  if (!seen.has(cleanOwner.toLowerCase())) {
-    recipients.unshift({ name: cleanOwner, role: 'Pendaftar Tim' })
-  }
-
-  return recipients.length > 0 ? recipients : [{ name: cleanOwner, role: '' }]
+  return reg.members.map((member, idx) => ({
+    name: String(member.namaLengkap || '').trim() || (idx === 0 ? cleanOwner : `Pemain ${idx + 1}`),
+    role: String(member.posisi || '').trim(),
+  }))
 }
 
 export function buildRegistrationParticipantCertificates(
